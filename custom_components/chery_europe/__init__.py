@@ -140,7 +140,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = runtime
+    from .comfort_restore import ComfortRestore
+
+    for coordinator in coordinators:
+        watcher = ComfortRestore(hass, entry, coordinator)
+        await watcher.async_start()
+        entry.async_on_unload(watcher.stop)
     from .entity import (
+        async_drop_migrated_entities,
         async_drop_vin_from_names,
         async_move_to_controls,
         async_remove_legacy_entities,
@@ -156,6 +163,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await runtime.async_start_live_updates()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Only after the platforms are set up, so the switch that replaced the
+    # button already exists when its old registry row is dropped.
+    async_drop_migrated_entities(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 

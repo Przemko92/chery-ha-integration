@@ -68,6 +68,7 @@ class CheryData:
     charging_power_kw: float | None = None
     battery_voltage_v: float | None = None
     battery_current_a: float | None = None
+    battery_power_kw: float | None = None
     fuel_level: float | None = None
     range_km: float | None = None
     electric_range_km: float | None = None
@@ -335,6 +336,7 @@ class CheryData:
             charging_power_kw=_charging_power_kw(payload),
             battery_voltage_v=_traction_voltage(payload.get("totalVoltage")),
             battery_current_a=_traction_current(payload.get("totalCurrent")),
+            battery_power_kw=_pack_power_kw(payload),
             fuel_level=_as_float(payload.get("oilSurplus")),
             range_km=range_km,
             electric_range_km=electric_range_km,
@@ -877,6 +879,15 @@ def _charging_power_kw(payload: dict[str, Any]) -> float | None:
     if voltage is None or current is None:
         return None
     return round(abs(voltage * current) / 1000.0, 2)
+
+
+def _pack_power_kw(payload: dict[str, Any]) -> float | None:
+    """Return pack power in kW, signed: negative charges, positive discharges."""
+    voltage = _traction_voltage(payload.get("totalVoltage"))
+    current = _traction_current(payload.get("totalCurrent"))
+    if voltage is None or current is None:
+        return None
+    return round(voltage * current / 1000.0, 2)
 
 
 def _as_bool(value: Any) -> bool | None:

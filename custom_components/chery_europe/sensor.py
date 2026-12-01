@@ -78,6 +78,16 @@ SENSOR_DESCRIPTIONS: tuple[CheryEuropeSensorEntityDescription, ...] = (
         value_fn=lambda data: data.battery_voltage_v,
     ),
     CheryEuropeSensorEntityDescription(
+        key="battery_power_kw",
+        name="Battery power",
+        translation_key="battery_power_kw",
+        device_class=SensorDeviceClass.POWER,
+        icon="mdi:battery-sync",
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: data.battery_power_kw,
+    ),
+    CheryEuropeSensorEntityDescription(
         key="battery_current_a",
         name="Traction battery current",
         translation_key="battery_current_a",

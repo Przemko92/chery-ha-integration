@@ -55,6 +55,14 @@
           "phone": "Phone number (without country code)",
           "area_code": "Country code in digits (e.g. 48)"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Chery Europe",
+        "description": "Sign in again with a different email address or phone number. The account currently configured is {destination}. Devices, entities and options are kept.",
+        "menu_options": {
+          "login_email": "Sign in with email (recommended)",
+          "login_phone": "Sign in with phone number (SMS)"
+        }
       }
     },
     "error": {
@@ -72,7 +80,8 @@
     },
     "abort": {
       "already_configured": "This Chery Europe account is already configured.",
-      "reauth_successful": "Reauthentication successful."
+      "reauth_successful": "Reauthentication successful.",
+      "reconfigure_successful": "Reconfiguration successful."
     }
   },
   "options": {
@@ -241,6 +250,9 @@
       },
       "interior_temperature": {
         "name": "Inside temperature"
+      },
+      "battery_power_kw": {
+        "name": "Battery power"
       }
     },
     "binary_sensor": {
@@ -377,8 +389,12 @@
       },
       "departure_sunday": {
         "name": "Departure plan Sunday"
+      },
+      "departure_in_15_min": {
+        "name": "Departure in 15 minutes"
       }
-    },
+
+      },
     "time": {
       "charge_end_time": {
         "name": "Scheduled charging end time"
