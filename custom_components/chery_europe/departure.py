@@ -179,6 +179,9 @@ async def async_set_departure(
         if getattr(coordinator, "_permissions_loaded", False)
         else None
     )
+    # The write has to reach a car that is awake, otherwise the cloud keeps it
+    # and the next travelQuery reports the plan it had before.
+    await coordinator.async_ensure_online()
     try:
         response = await coordinator.api.send_travel_appointment(
             vin, pin, updated, permissions
@@ -202,7 +205,7 @@ async def async_set_departure(
     coordinator.departure_draft = new_time
     coordinator.departure_armed = new_enabled
     coordinator.departure_days = plan_days
-    coordinator.invalidate_prepare_cache()
+    coordinator.mark_prepare_written()
     coordinator.async_set_updated_data(
         apply_travel_appointment(data, updated, polled_at=datetime.now(UTC).isoformat())
     )

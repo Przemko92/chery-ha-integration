@@ -6,7 +6,7 @@ from datetime import timedelta
 NAME = "Chery Europe"
 DOMAIN = "chery_europe"
 DOMAIN_DATA = f"{DOMAIN}_data"
-VERSION = "0.7.0b4"
+VERSION = "0.7.0b5"
 ISSUE_URL = "https://github.com/Przemko92/chery-ha-integration/issues"
 
 # Platforms
@@ -182,6 +182,22 @@ API_TRAVEL_APPOINT_CONTROL_PATHS: tuple[str, ...] = (
 # Preparation plans are read at most this often, whatever the poll interval,
 # so a 1-minute HV poll does not multiply the API calls.
 PREPARE_POLL_INTERVAL = timedelta(minutes=60)
+# Close to a departure the plan is re-read more often: the app and the cloud can
+# change the plan shortly before it runs, and a stale plan would make Home
+# Assistant show (and act on) the wrong hour. Outside this window the normal
+# interval above applies.
+PREPARE_POLL_NEAR_INTERVAL = timedelta(minutes=15)
+PREPARE_NEAR_WINDOW = timedelta(hours=3)
+# A plan written to the car must survive the first travelQuery answers: the
+# cloud accepts ``travelManage`` immediately, but the vehicle applies it only
+# after it wakes, so an early read still reports the old plan and would put the
+# previous time back in Home Assistant. Plans written by us are protected from
+# being overwritten for this long.
+PREPARE_WRITE_GUARD = timedelta(seconds=120)
+# Wake request before a plan write: how long to wait for the car to report
+# online, and how often to look while waiting.
+WAKE_WAIT_SECONDS = 45
+WAKE_POLL_SECONDS = 5
 # Vehicle message inbox (message centre).  The path carries the service name
 # (``message``) instead of ``tsp``; the app reads it with a POST body of
 # ``{"pageNo": n, "pageSize": n}``.

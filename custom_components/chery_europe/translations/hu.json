@@ -55,6 +55,14 @@
           "phone": "Telefonszám (országkód nélkül)",
           "area_code": "Országkód számjegyekkel (pl. 36)"
         }
+      },
+      "reconfigure": {
+        "title": "Chery Europe újrakonfigurálása",
+        "description": "Jelentkezzen be újra másik e-mail-címmel vagy telefonszámmal. A jelenleg beállított fiók: {destination}. Az eszközök, entitások és beállítások megmaradnak.",
+        "menu_options": {
+          "login_email": "Bejelentkezés e-maillel (ajánlott)",
+          "login_phone": "Bejelentkezés telefonszámmal (SMS)"
+        }
       }
     },
     "error": {
@@ -72,7 +80,8 @@
     },
     "abort": {
       "already_configured": "Ez a Chery Europe-fiók már be van állítva.",
-      "reauth_successful": "Az újbóli hitelesítés sikeres."
+      "reauth_successful": "Az újbóli hitelesítés sikeres.",
+      "reconfigure_successful": "Az újrakonfigurálás sikeres."
     }
   },
   "options": {
@@ -108,6 +117,12 @@
       },
       "battery_current_a": {
         "name": "Hajtóakkumulátor áramerőssége"
+      },
+      "command_error_code": {
+        "name": "Diagnosztika parancs hibakódja"
+      },
+      "command_error_text": {
+        "name": "Diagnosztika parancs hibaüzenete"
       },
       "fuel_level": {
         "name": "Üzemanyag szintje"
@@ -235,6 +250,9 @@
       },
       "interior_temperature": {
         "name": "Belső hőmérséklet"
+      },
+      "battery_power_kw": {
+        "name": "Akkumulátor teljesítmény"
       }
     },
     "binary_sensor": {
@@ -315,6 +333,9 @@
       }
     },
     "switch": {
+      "air_purification": {
+        "name": "Klíma levegőtisztítás"
+      },
       "front_windshield_heating": {
         "name": "Első szélvédő fűtése"
       },
@@ -368,8 +389,12 @@
       },
       "departure_sunday": {
         "name": "Indulási terv vasárnap"
+      },
+      "departure_in_15_min": {
+        "name": "Indulás 15 perc múlva"
       }
-    },
+
+      },
     "time": {
       "charge_end_time": {
         "name": "Ütemezett töltés befejezési ideje"
@@ -556,64 +581,64 @@
       "description": "Ütemezett utastér/akkumulátor előkészítés létrehozása vagy módosítása.",
       "fields": {
         "plan_name": {
-          "name": "Plan name",
-          "description": "Short name of the plan, at most 10 characters and unique."
+          "name": "Terv neve",
+          "description": "A terv rövid neve, legfeljebb 10 karakter, és egyedinek kell lennie."
         },
         "travel_time": {
-          "name": "Departure time",
-          "description": "Local time you want the car ready (HH:MM)."
+          "name": "Indulás időpontja",
+          "description": "Helyi idő, amikorra az autónak készen kell állnia (ÓÓ:PP)."
         },
         "repeat": {
-          "name": "Repeat",
-          "description": "daily, workdays, weekend or custom."
+          "name": "Ismétlés",
+          "description": "daily (naponta), workdays (munkanapok), weekend (hétvége) vagy custom (egyedi napok)."
         },
         "days": {
-          "name": "Days",
-          "description": "Weekdays for repeat=custom (1 = Monday … 7 = Sunday)."
+          "name": "A hét napjai",
+          "description": "A repeat=custom napjai (1 = hétfő … 7 = vasárnap)."
         },
         "enabled": {
-          "name": "Enabled",
-          "description": "Set to false to keep the plan but switch it off."
+          "name": "Engedélyezve",
+          "description": "A false érték kikapcsolja a tervet, de nem törli."
         },
         "temperature": {
-          "name": "Cabin temperature",
-          "description": "Target cabin temperature in °C (16–32)."
+          "name": "Utastér hőmérséklete",
+          "description": "Az utastér célhőmérséklete °C-ban (16–32)."
         },
         "battery_heat": {
-          "name": "Battery heating",
-          "description": "Pre-heat the high-voltage battery before departure."
+          "name": "Akkumulátor fűtése",
+          "description": "A nagyfeszültségű akkumulátor előfűtése indulás előtt."
         },
         "steering_wheel_heat": {
-          "name": "Steering wheel heating",
-          "description": "Heat the steering wheel before departure."
+          "name": "Kormányfűtés",
+          "description": "A kormány fűtése indulás előtt."
         },
         "driver_seat_heat": {
-          "name": "Driver seat heating",
-          "description": "Heat the driver seat before departure."
+          "name": "Vezetőülés fűtése",
+          "description": "A vezetőülés fűtése indulás előtt."
         },
         "front_defrost": {
-          "name": "Front defrost",
-          "description": "Defrost the windscreen before departure."
+          "name": "Első szélvédő páramentesítése",
+          "description": "Az első szélvédő páramentesítése indulás előtt."
         },
         "rear_defrost": {
-          "name": "Rear defrost",
-          "description": "Defrost the rear window before departure."
+          "name": "Hátsó ablak páramentesítése",
+          "description": "A hátsó ablak páramentesítése indulás előtt."
         },
         "plan_id": {
-          "name": "Plan id",
-          "description": "Existing plan to edit; omit to add a new plan."
+          "name": "Terv azonosítója",
+          "description": "A szerkesztendő terv azonosítója; új terv hozzáadásához hagyja üresen."
         },
         "dry_run": {
-          "name": "Dry run",
-          "description": "Only build and return the payload, do not send it to the car."
+          "name": "Próba (dry run)",
+          "description": "Csak összeállítja és visszaadja a kérést, de nem küldi el a járműnek."
         },
         "pin": {
           "name": "PIN",
-          "description": "Vehicle remote-control PIN. Optional when a PIN is stored in options."
+          "description": "A jármű távvezérlő PIN-kódja. Nem kötelező, ha a PIN a beállításokban tárolva van."
         },
         "vin": {
           "name": "VIN",
-          "description": "Vehicle VIN. Required when more than one vehicle is configured."
+          "description": "A jármű VIN-je. Kötelező, ha egynél több jármű van beállítva ezen a fiókon."
         }
       }
     },
@@ -622,20 +647,20 @@
       "description": "Kikapcsolja az előkészítési tervet; a jármű törlés helyett deaktiválást vár.",
       "fields": {
         "plan_id": {
-          "name": "Plan id",
-          "description": "Existing plan to edit; omit to add a new plan."
+          "name": "Terv azonosítója",
+          "description": "A szerkesztendő terv azonosítója; új terv hozzáadásához hagyja üresen."
         },
         "dry_run": {
-          "name": "Dry run",
-          "description": "Only build and return the payload, do not send it to the car."
+          "name": "Próba (dry run)",
+          "description": "Csak összeállítja és visszaadja a kérést, de nem küldi el a járműnek."
         },
         "pin": {
           "name": "PIN",
-          "description": "Vehicle remote-control PIN. Optional when a PIN is stored in options."
+          "description": "A jármű távvezérlő PIN-kódja. Nem kötelező, ha a PIN a beállításokban tárolva van."
         },
         "vin": {
           "name": "VIN",
-          "description": "Vehicle VIN. Required when more than one vehicle is configured."
+          "description": "A jármű VIN-je. Kötelező, ha egynél több jármű van beállítva ezen a fiókon."
         }
       }
     },
@@ -645,7 +670,7 @@
       "fields": {
         "vin": {
           "name": "VIN",
-          "description": "Vehicle VIN. Required when more than one vehicle is configured."
+          "description": "A jármű VIN-je. Kötelező, ha egynél több jármű van beállítva ezen a fiókon."
         }
       }
     }

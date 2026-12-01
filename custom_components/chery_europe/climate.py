@@ -20,7 +20,7 @@ from .const import (
 from .coordinator import CheryEuropeDataUpdateCoordinator
 from .entity import (
     CheryEuropeEntity,
-    async_remove_unsupported,
+    async_sync_unsupported,
     control_permissions,
     iter_entry_coordinators,
     keep_feature,
@@ -31,6 +31,11 @@ from .pin import resolve_pin
 from .vehicle_commands import DEFAULT_AIR_DURATION
 
 PARALLEL_UPDATES = 0
+
+# HA 2026.11 renamed the climate temperatures to native_* (unit, current and
+# target); the old names stay as deprecated aliases until 2027.11. Cores
+# before that only know the old names, and hacs.json still allows 2026.5.
+_NATIVE_TEMPERATURE_NAMES = hasattr(ClimateEntity, "native_current_temperature")
 
 CLIMATE_COMMAND_ID = "ve_1104"
 # 15 °C and 31 °C are the car's LO and HI setpoints. The vehicle list often
@@ -84,15 +89,20 @@ async def async_setup_entry(
         supports_response=SupportsResponse.NONE,
     )
 
-    removed: list[str] = []
+    unsupported: list[str] = []
     entities = []
     for coordinator in iter_entry_coordinators(entry):
         perms = control_permissions(coordinator)
         vin = vehicle_uid(coordinator, entry)
-        if keep_feature(perms, CLIMATE_DESCRIPTION.key, f"{vin}_hvac_climate", removed):
+        if keep_feature(perms, CLIMATE_DESCRIPTION.key, f"{vin}_hvac_climate", unsupported):
             entities.append(CheryEuropeClimate(coordinator, CLIMATE_DESCRIPTION, entry))
     async_add_entities(entities)
-    async_remove_unsupported(hass, CLIMATE, removed)
+    async_sync_unsupported(
+        hass,
+        CLIMATE,
+        entities,
+        unsupported,
+    )
 
 
 class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
@@ -102,7 +112,15 @@ class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.AUTO]
     _attr_min_temp = MIN_TEMPERATURE
     _attr_max_temp = MAX_TEMPERATURE
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    # HA 2026.11 renamed the climate temperature family to native_* and turns
+    # the old names into deprecation errors in 2027.11. Older cores only know
+    # the old names, and hacs.json still allows 2026.5, so pick the names the
+    # running core understands. Drop the branches once hacs.json requires
+    # 2026.11.
+    if _NATIVE_TEMPERATURE_NAMES:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.TURN_ON
@@ -157,15 +175,26 @@ class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
             self._target_temperature = target
         super()._handle_coordinator_update()
 
-    @property
-    def current_temperature(self) -> float | None:  # type: ignore[reportIncompatibleVariableOverride]
+    def _read_current_temperature(self) -> float | None:
         """Return interior temperature from coordinator data."""
         return self.chery_data.interior_temperature
 
-    @property
-    def target_temperature(self) -> float | None:  # type: ignore[reportIncompatibleVariableOverride]
+    def _read_target_temperature(self) -> float | None:
         """Return the target temperature from API data or last set value."""
         return _api_value(self.chery_data, "target_temperature") or self._target_temperature
+
+    # Plain properties, not the core's cached ones: the state has to follow the
+    # coordinator on every read, and the deprecated names are read-only anyway.
+    if _NATIVE_TEMPERATURE_NAMES:
+        native_current_temperature = property(  # type: ignore[assignment]
+            _read_current_temperature
+        )
+        native_target_temperature = property(  # type: ignore[assignment]
+            _read_target_temperature
+        )
+    else:
+        current_temperature = property(_read_current_temperature)  # type: ignore[assignment]
+        target_temperature = property(_read_target_temperature)  # type: ignore[assignment]
 
     @property
     def hvac_mode(self) -> HVACMode:  # type: ignore[reportIncompatibleVariableOverride]
@@ -202,7 +231,7 @@ class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on vehicle HVAC using the PIN from the service call."""
         pin = resolve_pin(self._entry, kwargs)
-        temperature = self.target_temperature or DEFAULT_TARGET_TEMPERATURE
+        temperature = self._read_target_temperature() or DEFAULT_TARGET_TEMPERATURE
         await self._send_climate_command(pin, enabled=True, temperature=temperature)
         self._target_temperature = temperature
         self._hvac_mode = HVACMode.AUTO
@@ -214,7 +243,7 @@ class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
         await self._send_climate_command(
             pin,
             enabled=False,
-            temperature=self.target_temperature or DEFAULT_TARGET_TEMPERATURE,
+            temperature=self._read_target_temperature() or DEFAULT_TARGET_TEMPERATURE,
         )
         self._hvac_mode = HVACMode.OFF
         self.async_write_ha_state()
@@ -227,10 +256,10 @@ class CheryEuropeClimate(CheryEuropeEntity, ClimateEntity):
                 pin,
                 enabled=False,
                 hvac_mode=hvac_mode.value,
-                temperature=self.target_temperature or DEFAULT_TARGET_TEMPERATURE,
+                temperature=self._read_target_temperature() or DEFAULT_TARGET_TEMPERATURE,
             )
         elif hvac_mode in (HVACMode.HEAT, HVACMode.AUTO):
-            temperature = self.target_temperature or DEFAULT_TARGET_TEMPERATURE
+            temperature = self._read_target_temperature() or DEFAULT_TARGET_TEMPERATURE
             await self._send_climate_command(
                 pin,
                 enabled=True,

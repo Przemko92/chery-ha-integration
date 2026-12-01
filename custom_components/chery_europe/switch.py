@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
@@ -9,7 +10,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from .charge_schedule import plan_duration_hours, plan_start_time
 from .command_exec import async_send_vehicle_command
@@ -17,19 +20,33 @@ from .const import SWITCH
 from .coordinator import CheryEuropeDataUpdateCoordinator
 from .data import CheryData, climate_at_hi, climate_at_lo
 from .departure import (
+    QUICK_DEPARTURE_MINUTES,
+    async_cancel_departure_restore,
+    async_restore_departure,
     async_set_departure,
     async_set_departure_days,
     departure_days,
+    departure_restore_at,
+    departure_restore_at_iso,
+    departure_snapshot,
     departure_state,
+    schedule_departure_restore,
 )
 from .entity import (
     CheryEuropeEntity,
-    async_remove_unsupported,
+    async_sync_unsupported,
     control_permissions,
     iter_entry_coordinators,
     keep_feature,
     stable_unique_id,
     vehicle_uid,
+)
+from .quick_departure import (
+    HEAT_TAIL,
+    QuickDepartureHeating,
+    entity_ids,
+    heat_target,
+    heating_snapshot,
 )
 
 PARALLEL_UPDATES = 0
@@ -38,6 +55,18 @@ DEPARTURE_SWITCH_DESCRIPTION = SwitchEntityDescription(
     key="departure",
     name="Departure plan",
     translation_key="departure",
+    icon="mdi:car-clock",
+)
+
+#: Minutes ahead of the switch that a quick departure is scheduled.
+DEPARTURE_SOON_MINUTES = QUICK_DEPARTURE_MINUTES
+#: Extra slack on the failsafe climate restore, kept above the sequence's tail.
+HEAT_RESTORE_MARGIN = 30.0
+
+DEPARTURE_SOON_SWITCH_DESCRIPTION = SwitchEntityDescription(
+    key="departure_in_15_min",
+    name="Departure in 15 minutes",
+    translation_key="departure_in_15_min",
     icon="mdi:car-clock",
 )
 
@@ -195,7 +224,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Chery Europe switches from a config entry."""
-    removed: list[str] = []
+    unsupported: list[str] = []
     entities: list[SwitchEntity] = []
     for coordinator in iter_entry_coordinators(entry):
         perms = control_permissions(coordinator)
@@ -203,21 +232,33 @@ async def async_setup_entry(
         entities.extend(
             CheryEuropeCommandSwitch(coordinator, description, entry)
             for description in SWITCH_DESCRIPTIONS
-            if keep_feature(perms, description.key, f"{vin}_{description.key}", removed)
+            if keep_feature(perms, description.key, f"{vin}_{description.key}", unsupported)
         )
-        if keep_feature(perms, "charging_switch", f"{vin}_charging_switch", removed):
+        if keep_feature(perms, "charging_switch", f"{vin}_charging_switch", unsupported):
             entities.append(CheryEuropeChargeSwitch(coordinator, entry))
-        if keep_feature(perms, "scheduled_charging", f"{vin}_scheduled_charging", removed):
+        if keep_feature(perms, "scheduled_charging", f"{vin}_scheduled_charging", unsupported):
             entities.append(CheryEuropeScheduledChargeSwitch(coordinator, entry))
-        if keep_feature(perms, "departure", f"{vin}_departure", removed):
+        if keep_feature(perms, "departure", f"{vin}_departure", unsupported):
             entities.append(CheryEuropeDepartureSwitch(coordinator, entry))
+        if keep_feature(
+            perms,
+            "departure",
+            f"{vin}_{DEPARTURE_SOON_SWITCH_DESCRIPTION.key}",
+            unsupported,
+        ):
+            entities.append(CheryEuropeDepartureSoonSwitch(coordinator, entry))
         entities.extend(
             CheryEuropeDepartureDaySwitch(coordinator, description, entry, day)
             for day, description in DEPARTURE_DAY_DESCRIPTIONS
-            if keep_feature(perms, description.key, f"{vin}_{description.key}", removed)
+            if keep_feature(perms, description.key, f"{vin}_{description.key}", unsupported)
         )
         entities.append(CheryEuropePollingSwitch(coordinator, entry))
-    async_remove_unsupported(hass, SWITCH, removed)
+    async_sync_unsupported(
+        hass,
+        SWITCH,
+        entities,
+        unsupported,
+    )
     async_add_entities(entities)
 
 
@@ -624,4 +665,211 @@ class CheryEuropeDepartureDaySwitch(CheryEuropeEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Drop this weekday from the plan and write it to the car."""
         await async_set_departure_days(self.coordinator, self._entry, remove=[self._day])
+        self.async_write_ha_state()
+
+
+def _remaining_seconds(deadline: Any) -> float:
+    """Return how long is left until an ISO deadline, never negative."""
+    parsed = dt_util.parse_datetime(deadline) if isinstance(deadline, str) else None
+    if parsed is None:
+        return 0.0
+    return max(0.0, (parsed - dt_util.utcnow()).total_seconds())
+
+
+def departure_soon_target(now: datetime) -> tuple[str, list[int]]:
+    """Return the departure time and weekday list for a "in 15 minutes" request.
+
+    The time is rounded down to the minute Home Assistant shows, and only the
+    weekday of the request is added: the plan must fire today, not repeat.
+    """
+    target = (now + timedelta(minutes=DEPARTURE_SOON_MINUTES)).replace(
+        second=0, microsecond=0
+    )
+    return f"{target:%H:%M}", [now.isoweekday()]
+
+
+class CheryEuropeDepartureSoonSwitch(CheryEuropeEntity, SwitchEntity, RestoreEntity):
+    """Pull the departure plan 15 minutes ahead, armed, for the rest of today.
+
+    Turning it on does what would otherwise take three entities: it shifts the
+    departure time, switches the plan on and adds the current weekday, so the
+    car is prepared for a drive that starts soon. Turning it off puts the
+    parameters in force before the switch was turned on back immediately, and so
+    does the timer that expires :data:`~.departure.QUICK_DEPARTURE_MINUTES` later:
+    a quick departure never outlives the drive it was meant for.
+
+    On top of the plan it runs the pre-departure heating the YAML macro used to
+    do: wake the car, switch the climate to HI, add the wheel and the driver seat
+    five minutes before departure and put the settings captured on the way back
+    when the drive starts or the switch is turned off. A door opening aborts the
+    heating, exactly like the macro did.
+
+    The saved parameters, the captured settings and their deadlines are
+    published as state attributes, so a restart inside that window still
+    restores both the plan and the climate.
+    """
+
+    def __init__(
+        self,
+        coordinator: CheryEuropeDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        """Initialize the quick departure switch."""
+        super().__init__(coordinator, DEPARTURE_SOON_SWITCH_DESCRIPTION, entry)
+        self._attr_translation_key = DEPARTURE_SOON_SWITCH_DESCRIPTION.translation_key
+        self._attr_unique_id = stable_unique_id(
+            entry, DEPARTURE_SOON_SWITCH_DESCRIPTION.key, coordinator
+        )
+        self._heat: QuickDepartureHeating | None = None
+        self._heat_unsub: Callable[[], None] | None = None
+
+    @property
+    def is_on(self) -> bool:
+        """Return whether a quick departure is pending."""
+        return departure_restore_at(self.coordinator) is not None
+
+    async def async_added_to_hass(self) -> None:
+        """Resume a restore that was pending when Home Assistant stopped."""
+        await super().async_added_to_hass()
+        state = await self.async_get_last_state()
+        attributes = (state.attributes or {}) if state else {}
+        self._async_resume_heating(attributes)
+        if getattr(self.coordinator, "departure_previous", None) is not None:
+            return
+        saved = attributes.get("departure_previous")
+        if not isinstance(saved, dict) or not saved:
+            return
+        self.coordinator.departure_previous = dict(saved)
+        remaining = _remaining_seconds(attributes.get("departure_restore_at"))
+        schedule_departure_restore(self.coordinator, self._entry, delay=remaining)
+
+    def _async_resume_heating(self, attributes: dict[str, Any]) -> None:
+        """Restore the climate at its deadline after a restart mid-heating."""
+        saved = attributes.get("heat_previous")
+        if not isinstance(saved, dict) or not saved:
+            return
+        deadline = dt_util.parse_datetime(str(attributes.get("heat_restore_at")))
+        remaining = 0.0
+        if deadline is not None:
+            remaining = max(0.0, (deadline - dt_util.utcnow()).total_seconds())
+        self._heat = QuickDepartureHeating(
+            self.hass, self._entry.entry_id, deadline or dt_util.utcnow()
+        )
+        self._heat.adopt(saved)
+        self._async_schedule_heat_restore(remaining)
+
+    def _async_schedule_heat_restore(self, delay: float) -> None:
+        """Restore the climate settings when the delay expires."""
+        self._async_cancel_heat_restore()
+        self._heat_unsub = async_call_later(self.hass, delay, self._async_restore_heat)
+
+    def _async_cancel_heat_restore(self) -> None:
+        """Drop a pending climate restore timer."""
+        if self._heat_unsub is not None:
+            self._heat_unsub()
+            self._heat_unsub = None
+
+    async def _async_restore_heat(self, _now: datetime | None = None) -> None:
+        """Put the climate, the wheel and the seat back."""
+        self._heat_unsub = None
+        if self._heat is not None:
+            await self._heat.async_restore()
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Drop the timer; a reload reschedules it from the saved deadline."""
+        self._async_cancel_heat_restore()
+        if self._heat is not None and self._heat.running:
+            await self._heat.async_stop()
+        async_cancel_departure_restore(self.coordinator, keep_deadline=True)
+        await super().async_will_remove_from_hass()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose the saved parameters so they survive a restart."""
+        previous = getattr(self.coordinator, "departure_previous", None)
+        heat = self._heat.snapshot if self._heat is not None else None
+        if not previous and not heat:
+            return None
+        attributes: dict[str, Any] = {}
+        if previous:
+            attributes["departure_previous"] = dict(previous)
+            attributes["departure_restore_at"] = departure_restore_at_iso(
+                self.coordinator
+            )
+        if heat:
+            attributes["heat_previous"] = dict(heat)
+            deadline = departure_restore_at(self.coordinator)
+            attributes["heat_restore_at"] = (
+                deadline.isoformat() if deadline is not None else None
+            )
+        return attributes
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Schedule the departure 15 minutes from now and arm it for today.
+
+        The parameters in force before the first switch-on are kept, so a second
+        on keeps what has to be restored and only shifts the time again.
+        """
+        took_snapshot = getattr(self.coordinator, "departure_previous", None) is None
+        if took_snapshot:
+            self.coordinator.departure_previous = departure_snapshot(self.coordinator)
+        travel_time, weekday = departure_soon_target(dt_util.now())
+        days = sorted(set(departure_days(self.coordinator)) | set(weekday))
+        schedule_departure_restore(
+            self.coordinator,
+            self._entry,
+            delay=QUICK_DEPARTURE_MINUTES * 60,
+        )
+        try:
+            await async_set_departure(
+                self.coordinator,
+                self._entry,
+                travel_time=travel_time,
+                enabled=True,
+                days=days,
+            )
+        except Exception:
+            async_cancel_departure_restore(self.coordinator)
+            if took_snapshot:
+                self.coordinator.departure_previous = None
+            raise
+        await self._async_heat(travel_time)
+        self.async_write_ha_state()
+
+    async def _async_heat(self, travel_time: str) -> None:
+        """Start the pre-departure heating aimed at the scheduled time."""
+        target = heat_target(travel_time, dt_util.now())
+        if self._heat is not None and self._heat.running:
+            await self._heat.async_retarget(target)
+        elif self._heat is not None and self._heat.snapshot is not None:
+            await self._heat.async_restore()
+            self._heat = None
+        if self._heat is None:
+            snapshot = heating_snapshot(
+                self.hass, entity_ids(self.hass, self._entry.entry_id)
+            )
+            self._heat = QuickDepartureHeating(
+                self.hass, self._entry.entry_id, target
+            )
+            await self._heat.async_start(snapshot)
+        # The sequence puts the settings back itself once the tail is over; this
+        # timer is only the failsafe, so it must not fire before that tail.
+        self._async_schedule_heat_restore(
+            max(0.0, (target - dt_util.now()).total_seconds())
+            + HEAT_TAIL.total_seconds()
+            + HEAT_RESTORE_MARGIN
+        )
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Cancel the quick departure, stop the heating and restore everything."""
+        async_cancel_departure_restore(self.coordinator)
+        self._async_cancel_heat_restore()
+        if self._heat is not None:
+            await self._heat.async_cancel()
+            self._heat = None
+        if getattr(self.coordinator, "departure_previous", None) is None:
+            self.async_write_ha_state()
+            return
+        await async_restore_departure(self.coordinator, self._entry)
         self.async_write_ha_state()

@@ -55,6 +55,14 @@
           "phone": "Numer telefonu (bez numeru kierunkowego)",
           "area_code": "Numer kierunkowy kraju w cyfrach (np. 48)"
         }
+      },
+      "reconfigure": {
+        "title": "Zmień konto Chery Europe",
+        "description": "Zaloguj się ponownie innym adresem e-mail lub numerem telefonu. Obecnie skonfigurowane konto: {destination}. Urządzenia, encje i opcje zostaną zachowane.",
+        "menu_options": {
+          "login_email": "Zaloguj e-mailem (zalecane)",
+          "login_phone": "Zaloguj numerem telefonu (SMS)"
+        }
       }
     },
     "error": {
@@ -72,7 +80,8 @@
     },
     "abort": {
       "already_configured": "To konto Chery Europe jest już skonfigurowane.",
-      "reauth_successful": "Ponowne logowanie zakończone sukcesem."
+      "reauth_successful": "Ponowne logowanie zakończone sukcesem.",
+      "reconfigure_successful": "Konto zaktualizowane."
     }
   },
   "options": {
@@ -241,6 +250,9 @@
       },
       "interior_temperature": {
         "name": "Temperatura wewnętrzna"
+      },
+      "battery_power_kw": {
+        "name": "Bateria moc"
       }
     },
     "binary_sensor": {
@@ -377,8 +389,12 @@
       },
       "departure_sunday": {
         "name": "Wyjazd plan niedziela"
+      },
+      "departure_in_15_min": {
+        "name": "Wyjazd za 15min"
       }
-    },
+
+      },
     "time": {
       "charge_end_time": {
         "name": "Ładowanie godzina zakończenia"

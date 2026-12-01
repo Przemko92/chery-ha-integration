@@ -14,6 +14,7 @@ from custom_components.chery_europe.binary_sensor import (
 )
 from custom_components.chery_europe.coordinator import CheryEuropeDataUpdateCoordinator
 from custom_components.chery_europe.data import CheryData
+from custom_components.chery_europe.sensor import SENSOR_DESCRIPTIONS
 
 VIN = "VIN123"
 
@@ -114,3 +115,23 @@ def test_door_sensors_stay_enabled_by_default():
 
     assert doors
     assert all(desc.entity_registry_enabled_default for desc in doors)
+
+
+def test_appointment_binary_is_disabled_while_its_status_sensor_stays():
+    """appointmentChargeState is an appointment snapshot, not a charge plan.
+
+    The binary answers only "is the field 1", so it read "off" while a departure
+    visit armed it, and it hides the "running" state altogether. The enum sensor
+    carries the same field with all three states, so that one stays visible and
+    the binary leaves the dashboard on a fresh install.
+    """
+    binary = next(
+        desc for desc in BINARY_SENSOR_DESCRIPTIONS if desc.key == "appointment_charging"
+    )
+    status = next(
+        desc for desc in SENSOR_DESCRIPTIONS if desc.key == "appointment_charge_status"
+    )
+
+    assert binary.entity_registry_enabled_default is False
+    assert status.entity_registry_enabled_default is True
+    assert status.options == ["off", "enabled", "running"]

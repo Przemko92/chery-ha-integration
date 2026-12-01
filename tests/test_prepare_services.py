@@ -61,6 +61,8 @@ def _make_hass(plans=None):
         permissions={},
         _permissions_loaded=False,
         invalidate_prepare_cache=Mock(),
+        mark_prepare_written=Mock(),
+        async_ensure_online=AsyncMock(return_value=True),
         schedule_refresh_after_command=Mock(),
     )
 
@@ -116,8 +118,10 @@ async def test_set_prepare_plan_sends_the_whole_plan_list():
     assert result["success"] is True
     # The coordinator mirrors the new list straight away.
     coordinator.async_set_updated_data.assert_called_once()
-    coordinator.invalidate_prepare_cache.assert_called_once()
+    coordinator.mark_prepare_written.assert_called_once()
     coordinator.schedule_refresh_after_command.assert_called_once()
+    # A plan is only written to a car that is awake.
+    coordinator.async_ensure_online.assert_awaited_once()
 
 
 @pytest.mark.asyncio

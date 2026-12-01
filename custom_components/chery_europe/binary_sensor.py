@@ -65,11 +65,19 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[CheryEuropeBinarySensorEntityDescription, ...]
         device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
         value_fn=lambda data: data.is_charging,
     ),
+    # appointmentChargeState is the cloud's snapshot of an *appointment*, not a
+    # charging schedule: it goes "on" when either a charge plan or a departure
+    # visit is armed and reports "running" while the car charges. The label the
+    # field gets ("Scheduled charging") is therefore misleading, and
+    # sensor.appointment_charge_status already exposes the same field with all
+    # three states spelled out. Keep this one out of the way on fresh installs;
+    # enable it by hand on models whose backend only uses it for charging.
     CheryEuropeBinarySensorEntityDescription(
         key="appointment_charging",
         name="Scheduled charging",
         translation_key="appointment_charging",
         icon="mdi:calendar-clock",
+        entity_registry_enabled_default=False,
         value_fn=lambda data: data.appointment_charge,
     ),
     CheryEuropeBinarySensorEntityDescription(

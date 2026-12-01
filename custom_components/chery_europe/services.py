@@ -371,6 +371,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
             if getattr(coordinator, "_permissions_loaded", False)
             else None
         )
+        # The car applies a plan only once it is awake; the write would be
+        # dropped silently otherwise.
+        await coordinator.async_ensure_online()
         try:
             response = await coordinator.api.send_travel_appointment(
                 vin, pin, plans, permissions
@@ -390,7 +393,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise CheryEuropeCommandError(
                 f"Chery Europe preparation command failed: {message}"
             )
-        coordinator.invalidate_prepare_cache()
+        coordinator.mark_prepare_written()
         if coordinator.data is not None:
             coordinator.async_set_updated_data(
                 apply_travel_appointment(
