@@ -335,6 +335,13 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             "command_error_text",
             "wake_status",
             "probe_status",
+            # A status poll builds a fresh record and does not carry the last
+            # MQTT frame. Keep it, or the reply sensor and its counter reset
+            # on every refresh.
+            "mqtt_last_service",
+            "mqtt_last_at",
+            "mqtt_last_payload",
+            "mqtt_frames_seen",
         ):
             value = getattr(current, field)
             if value is not None and getattr(data, field) is None:

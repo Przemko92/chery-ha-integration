@@ -120,6 +120,20 @@ def _entity(coordinator: CheryEuropeDataUpdateCoordinator):
     return CheryEuropeMqttReplySensor(coordinator, description, entry)
 
 
+def test_a_status_poll_keeps_the_last_frame():
+    """A refresh builds a new record; the last reply must survive it."""
+    coordinator = _coordinator()
+    coordinator._apply_mqtt_payload("301", {"someReply": "ok"})
+
+    polled = coordinator._publish_data(CheryData(vin=VIN, battery_level=40))
+
+    assert polled.battery_level == 40
+    assert polled.mqtt_last_service == "301"
+    assert polled.mqtt_frames_seen == 1
+    assert "someReply" in (polled.mqtt_last_payload or "")
+    assert polled.mqtt_last_at == coordinator.data.mqtt_last_at
+
+
 def test_sensor_is_disabled_after_install():
     """It is a debug aid: registered off, switched on by hand when needed."""
     entity = _entity(_coordinator())

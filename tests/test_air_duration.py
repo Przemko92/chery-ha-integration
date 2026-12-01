@@ -74,6 +74,39 @@ def _make_climate(duration: str | None = None) -> CheryEuropeClimate:
     return climate
 
 
+@pytest.mark.asyncio
+async def test_runtime_is_restored_after_a_restart() -> None:
+    """The car never reports the choice, so a restart must not fall back to 15."""
+    select = _make_select("15")
+    select.async_on_remove = Mock()
+    select.coordinator.async_add_listener = Mock(return_value=Mock())
+
+    async def _last_state():
+        return SimpleNamespace(state="5")
+
+    select.async_get_last_state = _last_state
+    await select.async_added_to_hass()
+
+    assert select.current_option == "5"
+    assert select.coordinator.hvac_duration == "5"
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_restored_runtime_is_ignored() -> None:
+    """Only the three runtimes the car accepts are put back."""
+    select = _make_select("10")
+    select.async_on_remove = Mock()
+    select.coordinator.async_add_listener = Mock(return_value=Mock())
+
+    async def _last_state():
+        return SimpleNamespace(state="unknown")
+
+    select.async_get_last_state = _last_state
+    await select.async_added_to_hass()
+
+    assert select.coordinator.hvac_duration == "10"
+
+
 def test_air_duration_options_match_the_app_choices():
     assert AIR_DURATION_OPTIONS == ("5", "10", "15")
 

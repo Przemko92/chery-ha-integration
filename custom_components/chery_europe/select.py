@@ -9,6 +9,7 @@ from homeassistant.components.select import SelectEntity, SelectEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .command_exec import async_send_vehicle_command
 from .const import SELECT, SWITCH
@@ -326,12 +327,13 @@ AIR_DURATION_DESCRIPTION = CheryEuropeAirDurationSelectEntityDescription(
 )
 
 
-class CheryEuropeAirDurationSelect(CheryEuropeEntity, SelectEntity):
+class CheryEuropeAirDurationSelect(CheryEuropeEntity, SelectEntity, RestoreEntity):
     """Pick the airControl ``times`` used when the climate is started remotely.
 
     The car accepts 5, 10 or 15 minutes in the ``times`` field of the
     airControl command; the value lives on the coordinator so the climate
-    entity can send it with every start.
+    entity can send it with every start. The car does not report the choice
+    back, so it is restored from the last state after a restart.
     """
 
     entity_description: CheryEuropeAirDurationSelectEntityDescription
@@ -346,6 +348,15 @@ class CheryEuropeAirDurationSelect(CheryEuropeEntity, SelectEntity):
         self._attr_unique_id = stable_unique_id(
             entry, AIR_DURATION_UNIQUE_SUFFIX, coordinator
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the runtime chosen before the last restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is None or last.state not in AIR_DURATION_OPTIONS:
+            return
+        self.coordinator.hvac_duration = last.state
+        self.async_write_ha_state()
 
     @property
     def current_option(self) -> str | None:
