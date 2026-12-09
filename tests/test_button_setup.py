@@ -1,7 +1,7 @@
 """Setup tests for the Chery Europe button platform."""
 
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -24,34 +24,28 @@ def _entry(permissions):
 
 
 @pytest.mark.asyncio
-async def test_setup_adds_the_quick_departure_button() -> None:
-    """The quick departure button is created next to the other actions."""
+async def test_setup_moves_the_quick_departure_button_to_the_switch_platform() -> None:
+    """The 15-minute action is a switch now, so the button entry is removed."""
     added: list = []
+    removed: list = []
 
-    await async_setup_entry(
-        Mock(), _entry({}), lambda entities: added.extend(entities)
-    )
-
-    keys = [entity.entity_description.key for entity in added]
-    assert "departure_in_15_min" in keys
-    assert "departure_restore" not in keys
-    button = next(
-        entity
-        for entity in added
-        if entity.entity_description.key == "departure_in_15_min"
-    )
-    assert button.unique_id == "entry-1_departure_in_15_min"
-    assert button.entity_description.icon == "mdi:car-clock"
-
-
-@pytest.mark.asyncio
-async def test_setup_keeps_the_button_when_permissions_are_unknown() -> None:
-    """An unread permission map must not hide the button."""
-    added: list = []
-
-    await async_setup_entry(
-        Mock(), _entry({232: 0, 2321: 0}), lambda entities: added.extend(entities)
-    )
+    with patch(
+        "custom_components.chery_europe.entity.er.async_entries_for_config_entry",
+        return_value=[
+            SimpleNamespace(
+                domain="button",
+                entity_id="button.entry-1_departure_in_15_min",
+                unique_id="entry-1_departure_in_15_min",
+            )
+        ],
+    ), patch(
+        "custom_components.chery_europe.entity.er.async_get",
+        return_value=SimpleNamespace(async_remove=removed.append),
+    ):
+        await async_setup_entry(
+            Mock(), _entry({232: 0, 2321: 0}), lambda entities: added.extend(entities)
+        )
 
     keys = {entity.entity_description.key for entity in added}
-    assert "departure_in_15_min" in keys
+    assert "departure_in_15_min" not in keys
+    assert removed == ["button.entry-1_departure_in_15_min"]

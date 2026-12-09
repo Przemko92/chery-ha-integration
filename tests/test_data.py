@@ -335,6 +335,25 @@ def test_from_realtime_maps_charging_power_and_traction_battery():
     assert data.battery_current_a == -12.5
 
 
+def test_from_realtime_keeps_signed_pack_power():
+    """Pack power keeps the sign: negative while charging, positive while driving."""
+    charging = CheryData.from_realtime(
+        {"totalVoltage": "400", "totalCurrent": "-16.5"}, vin="VIN123"
+    )
+    driving = CheryData.from_realtime(
+        {"totalVoltage": "380", "totalCurrent": "30"}, vin="VIN123"
+    )
+    hv_off = CheryData.from_realtime(
+        {"totalVoltage": "0", "totalCurrent": "-1000"}, vin="VIN123"
+    )
+    missing = CheryData.from_realtime({"totalVoltage": "380"}, vin="VIN123")
+
+    assert charging.battery_power_kw == -6.6
+    assert driving.battery_power_kw == 11.4
+    assert hv_off.battery_power_kw is None
+    assert missing.battery_power_kw is None
+
+
 def test_from_realtime_derives_charging_power_when_phev_omits_the_field():
     """PHEV realtime omits chargingPower; pack power is |V × I| while charging."""
     charging = CheryData.from_realtime(

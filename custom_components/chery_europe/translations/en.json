@@ -109,6 +109,9 @@
       "battery_current_a": {
         "name": "Traction battery current"
       },
+      "battery_power_kw": {
+        "name": "Traction battery power"
+      },
       "fuel_level": {
         "name": "Fuel level"
       },
@@ -377,6 +380,9 @@
       },
       "departure_sunday": {
         "name": "Sunday departure plan"
+      },
+      "departure_in_15_min": {
+        "name": "Departure in 15 minutes"
       }
     },
     "time": {
@@ -526,9 +532,6 @@
       },
       "message_read": {
         "name": "Mark messages read"
-      },
-      "departure_in_15_min": {
-        "name": "Departure in 15 minutes"
       }
     },
     "device_tracker": {
