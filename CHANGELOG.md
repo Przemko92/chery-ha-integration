@@ -2,11 +2,104 @@
 
 ## 0.7.1
 
+Stable release. The notes below are the changes since **0.6.1**. The VIN device serial number from 0.6.1 is unchanged.
+
+On startup the integration rewrites `entity_id` according to the Home Assistant language. English gets English ids, Polish gets Polish ids. Any other language, for example Hungarian, is left as it is. The entity stays, but automations, scripts, dashboards and templates that stored the old id have to be updated by hand. Home Assistant does not rewrite those references.
+
+### English
+
+#### Important — entity names changed
+
+This applies when Home Assistant is in English. The device-name prefix stays and only the ending changes, for example `sensor.tiggo_range` → `sensor.tiggo_total_range`. Display names are ordinary English.
+
+If 0.7.0 already renamed an English entity to `pojazd_online` or `klimatyzacja_czas_pracy`, this release puts the English id back.
+
+| Old English `entity_id` | New English `entity_id` |
+| --- | --- |
+| `sensor.*_range` | `sensor.*_total_range` |
+| `sensor.*_range_total` | `sensor.*_total_range` |
+| `sensor.*_odometer` | `sensor.*_total_odometer` |
+| `sensor.*_odometer_total` | `sensor.*_total_odometer` |
+| `sensor.*_range_electric` | `sensor.*_electric_range` |
+| `sensor.*_odometer_electric` | `sensor.*_electric_odometer` |
+| `sensor.*_range_fuel` | `sensor.*_fuel_range` |
+| `sensor.*_fuel_remaining` | `sensor.*_fuel_level` |
+| `sensor.*_power_consumption` | `sensor.*_energy_consumption` |
+| `sensor.*_climate_minimum_temperature` | `sensor.*_minimum_climate_temperature` |
+| `sensor.*_climate_min_temperature` | `sensor.*_minimum_climate_temperature` |
+| `sensor.*_climate_maximum_temperature` | `sensor.*_maximum_climate_temperature` |
+| `sensor.*_climate_max_temperature` | `sensor.*_maximum_climate_temperature` |
+| `sensor.*_last_data_update` | `sensor.*_last_update` |
+| `sensor.*_diagnostics_last_update` | `sensor.*_last_update` |
+| `sensor.*_diagnostics_command_result` | `sensor.*_command_result` |
+| `sensor.*_diagnostics_command_error_code` | `sensor.*_command_error_code` |
+| `sensor.*_diagnostics_command_error` | `sensor.*_command_error` |
+| `sensor.*_diagnostics_wake_result` | `sensor.*_wake_result` |
+| `sensor.*_position_probe_result` | `sensor.*_position_result` |
+| `sensor.*_diagnostics_position_result` | `sensor.*_position_result` |
+| `sensor.*_departure_next` | `sensor.*_next_departure` |
+| `sensor.*_diagnostics_mqtt_reply` | `sensor.*_mqtt_reply` |
+| `binary_sensor.*_vehicle_online` | `binary_sensor.*_online` |
+| `binary_sensor.*_pojazd_online` | `binary_sensor.*_online` |
+| `binary_sensor.*_charging_active` | `binary_sensor.*_charging` |
+| `binary_sensor.*_charging_plan` | `binary_sensor.*_scheduled_charging` |
+| `binary_sensor.*_charging_fast_charger` | `binary_sensor.*_fast_charger_connected` |
+| `binary_sensor.*_vehicle_engine` | `binary_sensor.*_engine` |
+| `binary_sensor.*_battery_high_voltage` | `binary_sensor.*_high_voltage_system` |
+| `binary_sensor.*_climate_air_purification` | `binary_sensor.*_air_purification` |
+| `binary_sensor.*_door_front_left` | `binary_sensor.*_front_left_door` |
+| `binary_sensor.*_door_front_right` | `binary_sensor.*_front_right_door` |
+| `binary_sensor.*_door_rear_left` | `binary_sensor.*_rear_left_door` |
+| `binary_sensor.*_door_rear_right` | `binary_sensor.*_rear_right_door` |
+| `binary_sensor.*_window_front_left` | `binary_sensor.*_front_left_window` |
+| `binary_sensor.*_window_front_right` | `binary_sensor.*_front_right_window` |
+| `binary_sensor.*_window_rear_left` | `binary_sensor.*_rear_left_window` |
+| `binary_sensor.*_window_rear_right` | `binary_sensor.*_rear_right_window` |
+| `switch.*_window_front_defrost` | `switch.*_front_windshield_defrost` |
+| `switch.*_climate_air_purification` | `switch.*_air_purification` |
+| `switch.*_charging` | `switch.*_start_charging` |
+| `switch.*_charging_start` | `switch.*_start_charging` |
+| `switch.*_charging_plan` | `switch.*_scheduled_charging` |
+| `switch.*_updates_automatic` | `switch.*_automatic_updates` |
+| `switch.*_theft_alarm` | `switch.*_anti_theft_alarm` |
+| `switch.*_alarms_anti_theft` | `switch.*_anti_theft_alarm` |
+| `switch.*_departure_plan_monday` | `switch.*_monday_departure_plan` |
+| `switch.*_departure_plan_tuesday` | `switch.*_tuesday_departure_plan` |
+| `switch.*_departure_plan_wednesday` | `switch.*_wednesday_departure_plan` |
+| `switch.*_departure_plan_thursday` | `switch.*_thursday_departure_plan` |
+| `switch.*_departure_plan_friday` | `switch.*_friday_departure_plan` |
+| `switch.*_departure_plan_saturday` | `switch.*_saturday_departure_plan` |
+| `switch.*_departure_plan_sunday` | `switch.*_sunday_departure_plan` |
+| `lock.*_doors` | `lock.*_door_lock` |
+| `lock.*_doors_lock` | `lock.*_door_lock` |
+| `select.*_windows_all` | `select.*_windows` |
+| `select.*_sunroof_position` | `select.*_sunroof` |
+| `select.*_klimatyzacja_czas_pracy` | `select.*_climate_runtime` |
+| `button.*_position_locate` | `button.*_locate` |
+| `button.*_find_car` | `button.*_find_vehicle` |
+| `button.*_vehicle_find` | `button.*_find_vehicle` |
+| `button.*_vehicle_wake` | `button.*_wake_vehicle` |
+| `button.*_position_refresh` | `button.*_refresh_position` |
+| `button.*_diagnostics_refresh_status` | `button.*_refresh_full_status` |
+| `button.*_message_read` | `button.*_mark_messages_read` |
+
+Seat heating and ventilation are no longer switches. The old switch is removed and a select is created (off / low / medium / high). In English the slug stays and the platform changes, for example `switch.*_driver_seat_heating` → `select.*_driver_seat_heating`.
+
+#### What's new since 0.6.1
+
+* **Messages.** The sensor shows the newest message, with an unread count beside it. The inbox (up to 2000 entries) is stored in `.storage` and mirrored to `config/chery_messages.json`.
+* **Departure.** A departure time and one plan switch per weekday. Plans are read from `travelQuery`. Departure in 15 minutes arms a departure for now + 15 minutes and writes the previous plan back afterwards.
+* **Charging.** A scheduled-charging end time, and a duration from 1 h to 24 h in 15 minute steps. Charging and departure controls are under Controls, not Configuration.
+* **Climate.** Runtime is 5, 10 or 15 minutes and is restored after a Home Assistant restart.
+* **Diagnostics.** Command error code and text (`none` when the command went through). A busy car (`A00082`) is retried after 6 and 10 seconds. The last MQTT reply is kept across status polls.
+* **Warnings and temperatures.** One problem sensor, a tire warning per wheel, low state of charge, oil service due, an electrical-system warning, and outside temperature. Inside temperature and the hood sensor are off by default.
+* **Seats.** Heating and ventilation are levels: off, low, medium, high.
+
+### Polski
+
 Stabilne wydanie. Poniżej są zmiany względem **0.6.1**. Numer seryjny VIN z 0.6.1 zostaje.
 
 Przy starcie integracja przepisuje `entity_id` według języka Home Assistanta. Polski dostaje polskie identyfikatory, angielski angielskie. Inny język, na przykład węgierski, nie jest ruszany. Encja zostaje ta sama, ale automatyzacje, skrypty, pulpity i szablony ze starym identyfikatorem trzeba poprawić ręcznie. Home Assistant sam tych odwołań nie przepisuje.
-
-### Polski
 
 #### Ważne — zmiana nazw encji
 
@@ -114,95 +207,6 @@ Ogrzewanie i wentylacja foteli nie są już przełącznikami. Stary `switch` jes
 * **Diagnostyka.** Kod i opis błędu komendy (`brak`, gdy komenda przeszła). Zajęte auto (`A00082`) jest ponawiane po 6 i 10 sekundach. Ostatnia odpowiedź MQTT nie ginie przy odświeżeniu statusu.
 * **Alarmy i temperatury.** Jeden sensor problemu, ostrzeżenie opony na każde koło, niski stan naładowania, serwis oleju, instalacja elektryczna, temperatura zewnętrzna. Temperatura wewnętrzna i maska są domyślnie wyłączone.
 * **Fotele.** Ogrzewanie i wentylacja mają poziomy: wyłączone, niski, średni, wysoki.
-
-### English
-
-#### Important — entity names changed
-
-This applies when Home Assistant is in English. The device-name prefix stays and only the ending changes, for example `sensor.tiggo_range` → `sensor.tiggo_total_range`. Display names are ordinary English.
-
-If 0.7.0 already renamed an English entity to `pojazd_online` or `klimatyzacja_czas_pracy`, this release puts the English id back.
-
-| Old English `entity_id` | New English `entity_id` |
-| --- | --- |
-| `sensor.*_range` | `sensor.*_total_range` |
-| `sensor.*_range_total` | `sensor.*_total_range` |
-| `sensor.*_odometer` | `sensor.*_total_odometer` |
-| `sensor.*_odometer_total` | `sensor.*_total_odometer` |
-| `sensor.*_range_electric` | `sensor.*_electric_range` |
-| `sensor.*_odometer_electric` | `sensor.*_electric_odometer` |
-| `sensor.*_range_fuel` | `sensor.*_fuel_range` |
-| `sensor.*_fuel_remaining` | `sensor.*_fuel_level` |
-| `sensor.*_power_consumption` | `sensor.*_energy_consumption` |
-| `sensor.*_climate_minimum_temperature` | `sensor.*_minimum_climate_temperature` |
-| `sensor.*_climate_min_temperature` | `sensor.*_minimum_climate_temperature` |
-| `sensor.*_climate_maximum_temperature` | `sensor.*_maximum_climate_temperature` |
-| `sensor.*_climate_max_temperature` | `sensor.*_maximum_climate_temperature` |
-| `sensor.*_last_data_update` | `sensor.*_last_update` |
-| `sensor.*_diagnostics_last_update` | `sensor.*_last_update` |
-| `sensor.*_diagnostics_command_result` | `sensor.*_command_result` |
-| `sensor.*_diagnostics_command_error_code` | `sensor.*_command_error_code` |
-| `sensor.*_diagnostics_command_error` | `sensor.*_command_error` |
-| `sensor.*_diagnostics_wake_result` | `sensor.*_wake_result` |
-| `sensor.*_position_probe_result` | `sensor.*_position_result` |
-| `sensor.*_diagnostics_position_result` | `sensor.*_position_result` |
-| `sensor.*_departure_next` | `sensor.*_next_departure` |
-| `sensor.*_diagnostics_mqtt_reply` | `sensor.*_mqtt_reply` |
-| `binary_sensor.*_vehicle_online` | `binary_sensor.*_online` |
-| `binary_sensor.*_pojazd_online` | `binary_sensor.*_online` |
-| `binary_sensor.*_charging_active` | `binary_sensor.*_charging` |
-| `binary_sensor.*_charging_plan` | `binary_sensor.*_scheduled_charging` |
-| `binary_sensor.*_charging_fast_charger` | `binary_sensor.*_fast_charger_connected` |
-| `binary_sensor.*_vehicle_engine` | `binary_sensor.*_engine` |
-| `binary_sensor.*_battery_high_voltage` | `binary_sensor.*_high_voltage_system` |
-| `binary_sensor.*_climate_air_purification` | `binary_sensor.*_air_purification` |
-| `binary_sensor.*_door_front_left` | `binary_sensor.*_front_left_door` |
-| `binary_sensor.*_door_front_right` | `binary_sensor.*_front_right_door` |
-| `binary_sensor.*_door_rear_left` | `binary_sensor.*_rear_left_door` |
-| `binary_sensor.*_door_rear_right` | `binary_sensor.*_rear_right_door` |
-| `binary_sensor.*_window_front_left` | `binary_sensor.*_front_left_window` |
-| `binary_sensor.*_window_front_right` | `binary_sensor.*_front_right_window` |
-| `binary_sensor.*_window_rear_left` | `binary_sensor.*_rear_left_window` |
-| `binary_sensor.*_window_rear_right` | `binary_sensor.*_rear_right_window` |
-| `switch.*_window_front_defrost` | `switch.*_front_windshield_defrost` |
-| `switch.*_climate_air_purification` | `switch.*_air_purification` |
-| `switch.*_charging` | `switch.*_start_charging` |
-| `switch.*_charging_start` | `switch.*_start_charging` |
-| `switch.*_charging_plan` | `switch.*_scheduled_charging` |
-| `switch.*_updates_automatic` | `switch.*_automatic_updates` |
-| `switch.*_theft_alarm` | `switch.*_anti_theft_alarm` |
-| `switch.*_alarms_anti_theft` | `switch.*_anti_theft_alarm` |
-| `switch.*_departure_plan_monday` | `switch.*_monday_departure_plan` |
-| `switch.*_departure_plan_tuesday` | `switch.*_tuesday_departure_plan` |
-| `switch.*_departure_plan_wednesday` | `switch.*_wednesday_departure_plan` |
-| `switch.*_departure_plan_thursday` | `switch.*_thursday_departure_plan` |
-| `switch.*_departure_plan_friday` | `switch.*_friday_departure_plan` |
-| `switch.*_departure_plan_saturday` | `switch.*_saturday_departure_plan` |
-| `switch.*_departure_plan_sunday` | `switch.*_sunday_departure_plan` |
-| `lock.*_doors` | `lock.*_door_lock` |
-| `lock.*_doors_lock` | `lock.*_door_lock` |
-| `select.*_windows_all` | `select.*_windows` |
-| `select.*_sunroof_position` | `select.*_sunroof` |
-| `select.*_klimatyzacja_czas_pracy` | `select.*_climate_runtime` |
-| `button.*_position_locate` | `button.*_locate` |
-| `button.*_find_car` | `button.*_find_vehicle` |
-| `button.*_vehicle_find` | `button.*_find_vehicle` |
-| `button.*_vehicle_wake` | `button.*_wake_vehicle` |
-| `button.*_position_refresh` | `button.*_refresh_position` |
-| `button.*_diagnostics_refresh_status` | `button.*_refresh_full_status` |
-| `button.*_message_read` | `button.*_mark_messages_read` |
-
-Seat heating and ventilation are no longer switches. The old switch is removed and a select is created (off / low / medium / high). In English the slug stays and the platform changes, for example `switch.*_driver_seat_heating` → `select.*_driver_seat_heating`.
-
-#### What's new since 0.6.1
-
-* **Messages.** The sensor shows the newest message, with an unread count beside it. The inbox (up to 2000 entries) is stored in `.storage` and mirrored to `config/chery_messages.json`.
-* **Departure.** A departure time and one plan switch per weekday. Plans are read from `travelQuery`. Departure in 15 minutes arms a departure for now + 15 minutes and writes the previous plan back afterwards.
-* **Charging.** A scheduled-charging end time, and a duration from 1 h to 24 h in 15 minute steps. Charging and departure controls are under Controls, not Configuration.
-* **Climate.** Runtime is 5, 10 or 15 minutes and is restored after a Home Assistant restart.
-* **Diagnostics.** Command error code and text (`none` when the command went through). A busy car (`A00082`) is retried after 6 and 10 seconds. The last MQTT reply is kept across status polls.
-* **Warnings and temperatures.** One problem sensor, a tire warning per wheel, low state of charge, oil service due, an electrical-system warning, and outside temperature. Inside temperature and the hood sensor are off by default.
-* **Seats.** Heating and ventilation are levels: off, low, medium, high.
 
 **Full Changelog**: https://github.com/Przemko92/chery-ha-integration/compare/0.6.1...0.7.1
 
