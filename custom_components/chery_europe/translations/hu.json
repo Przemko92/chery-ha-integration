@@ -109,6 +109,9 @@
       "battery_current_a": {
         "name": "Hajtóakkumulátor áramerőssége"
       },
+      "battery_power_kw": {
+        "name": "Akkumulátor teljesítmény"
+      },
       "fuel_level": {
         "name": "Üzemanyag szintje"
       },
@@ -368,6 +371,9 @@
       },
       "departure_sunday": {
         "name": "Indulási terv vasárnap"
+      },
+      "departure_in_15_min": {
+        "name": "Indulás 15 perc múlva"
       }
     },
     "time": {
@@ -517,9 +523,6 @@
       },
       "message_read": {
         "name": "Üzenet olvasott"
-      },
-      "departure_in_15_min": {
-        "name": "Indulás 15 perc múlva"
       }
     },
     "device_tracker": {

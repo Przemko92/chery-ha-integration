@@ -109,6 +109,9 @@
       "battery_current_a": {
         "name": "Bateria prąd"
       },
+      "battery_power_kw": {
+        "name": "Bateria moc"
+      },
       "fuel_level": {
         "name": "Paliwo poziom"
       },
@@ -377,6 +380,9 @@
       },
       "departure_sunday": {
         "name": "Wyjazd plan niedziela"
+      },
+      "departure_in_15_min": {
+        "name": "Wyjazd za 15min"
       }
     },
     "time": {
@@ -526,9 +532,6 @@
       },
       "message_read": {
         "name": "Wiadomość przeczytana"
-      },
-      "departure_in_15_min": {
-        "name": "Wyjazd za 15min"
       }
     },
     "device_tracker": {
