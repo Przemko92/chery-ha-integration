@@ -149,7 +149,8 @@ LEGACY_ENTITY_KEYS = (
 # Unique-id suffixes that differ from the translation key of their entity.
 UID_TRANSLATION_KEYS = {"charging_switch": "charging", "air_duration_select": "air_duration"}
 
-ENTITY_ID_RENAMES = (
+# Polish Home Assistant only. Targets are the slugs of the Polish names.
+POLISH_ENTITY_ID_RENAMES = (
     # Messages and alarms.
     ("sensor", "alerts_content", "tresc_alarmow", "alarmy_tresc"),
     ("sensor", "messages_unread", "nieprzeczytane_wiadomosci", "wiadomosci_nieprzeczytane"),
@@ -199,7 +200,6 @@ ENTITY_ID_RENAMES = (
     ("switch", "cool_everything", "chlodz_wszystko", "klimatyzacja_lo"),
     ("switch", "cool_everything", "klimatyzacja_chlodz_wszystko", "klimatyzacja_lo"),
     ("select", "air_duration_select", "czas_pracy_klimatyzacji", "klimatyzacja_czas_pracy"),
-    ("select", "air_duration_select", "climate_runtime", "klimatyzacja_czas_pracy"),
     # Windows.
     ("switch", "front_windshield_heating", "ogrzewanie_przedniej_szyby", "szyba_przednia_ogrzewanie"),
     ("switch", "front_windshield_defrost", "odmrazanie_przedniej_szyby_nawiew", "szyba_przednia_odmrazanie"),
@@ -250,16 +250,106 @@ ENTITY_ID_RENAMES = (
     ("sensor", "probe_status", "wynik_odczytu_pozycji", "diagnostyka_wynik_pozycji"),
 )
 
+# English Home Assistant only. Targets are the slugs of the English names.
+# Includes the 0.6.1 slug, the 0.7.0 category-first slug, and the two Polish
+# slugs 0.7.0 wrote onto English entity ids.
+ENGLISH_ENTITY_ID_RENAMES = (
+    ("sensor", "range", "range", "total_range"),
+    ("sensor", "range", "range_total", "total_range"),
+    ("sensor", "odometer", "odometer", "total_odometer"),
+    ("sensor", "odometer", "odometer_total", "total_odometer"),
+    ("sensor", "electric_range", "range_electric", "electric_range"),
+    ("sensor", "electric_odometer", "odometer_electric", "electric_odometer"),
+    ("sensor", "fuel_range", "range_fuel", "fuel_range"),
+    ("sensor", "fuel_level", "fuel_remaining", "fuel_level"),
+    ("sensor", "power_consumption", "power_consumption", "energy_consumption"),
+    ("sensor", "climate_min_temperature", "climate_minimum_temperature", "minimum_climate_temperature"),
+    ("sensor", "climate_min_temperature", "climate_min_temperature", "minimum_climate_temperature"),
+    ("sensor", "climate_max_temperature", "climate_maximum_temperature", "maximum_climate_temperature"),
+    ("sensor", "climate_max_temperature", "climate_max_temperature", "maximum_climate_temperature"),
+    ("sensor", "last_data_update", "last_data_update", "last_update"),
+    ("sensor", "last_data_update", "diagnostics_last_update", "last_update"),
+    ("sensor", "command_status", "diagnostics_command_result", "command_result"),
+    ("sensor", "command_error_code", "diagnostics_command_error_code", "command_error_code"),
+    ("sensor", "command_error_text", "diagnostics_command_error", "command_error"),
+    ("sensor", "wake_status", "diagnostics_wake_result", "wake_result"),
+    ("sensor", "probe_status", "position_probe_result", "position_result"),
+    ("sensor", "probe_status", "diagnostics_position_result", "position_result"),
+    ("sensor", "prepare_next_departure", "departure_next", "next_departure"),
+    ("sensor", "mqtt_last_reply", "diagnostics_mqtt_reply", "mqtt_reply"),
+    ("binary_sensor", "online", "vehicle_online", "online"),
+    ("binary_sensor", "online", "pojazd_online", "online"),
+    ("binary_sensor", "charging", "charging_active", "charging"),
+    ("binary_sensor", "appointment_charging", "charging_plan", "scheduled_charging"),
+    ("binary_sensor", "fast_charge_gun_connected", "charging_fast_charger", "fast_charger_connected"),
+    ("binary_sensor", "engine", "vehicle_engine", "engine"),
+    ("binary_sensor", "high_voltage", "battery_high_voltage", "high_voltage_system"),
+    ("binary_sensor", "air_purification", "climate_air_purification", "air_purification"),
+    ("binary_sensor", "door_front_left", "door_front_left", "front_left_door"),
+    ("binary_sensor", "door_front_right", "door_front_right", "front_right_door"),
+    ("binary_sensor", "door_rear_left", "door_rear_left", "rear_left_door"),
+    ("binary_sensor", "door_rear_right", "door_rear_right", "rear_right_door"),
+    ("binary_sensor", "window_front_left", "window_front_left", "front_left_window"),
+    ("binary_sensor", "window_front_right", "window_front_right", "front_right_window"),
+    ("binary_sensor", "window_rear_left", "window_rear_left", "rear_left_window"),
+    ("binary_sensor", "window_rear_right", "window_rear_right", "rear_right_window"),
+    ("switch", "front_windshield_defrost", "window_front_defrost", "front_windshield_defrost"),
+    ("switch", "air_purification", "climate_air_purification", "air_purification"),
+    ("switch", "charging_switch", "charging", "start_charging"),
+    ("switch", "charging_switch", "charging_start", "start_charging"),
+    ("switch", "scheduled_charging", "charging_plan", "scheduled_charging"),
+    ("switch", "automatic_updates", "updates_automatic", "automatic_updates"),
+    ("switch", "theft_alarm", "theft_alarm", "anti_theft_alarm"),
+    ("switch", "theft_alarm", "alarms_anti_theft", "anti_theft_alarm"),
+    ("switch", "departure_monday", "departure_plan_monday", "monday_departure_plan"),
+    ("switch", "departure_tuesday", "departure_plan_tuesday", "tuesday_departure_plan"),
+    ("switch", "departure_wednesday", "departure_plan_wednesday", "wednesday_departure_plan"),
+    ("switch", "departure_thursday", "departure_plan_thursday", "thursday_departure_plan"),
+    ("switch", "departure_friday", "departure_plan_friday", "friday_departure_plan"),
+    ("switch", "departure_saturday", "departure_plan_saturday", "saturday_departure_plan"),
+    ("switch", "departure_sunday", "departure_plan_sunday", "sunday_departure_plan"),
+    ("lock", "doors", "doors", "door_lock"),
+    ("lock", "doors", "doors_lock", "door_lock"),
+    ("select", "windows", "windows_all", "windows"),
+    ("select", "sunroof", "sunroof_position", "sunroof"),
+    ("select", "air_duration_select", "klimatyzacja_czas_pracy", "climate_runtime"),
+    ("button", "locate", "position_locate", "locate"),
+    ("button", "find_car", "find_car", "find_vehicle"),
+    ("button", "find_car", "vehicle_find", "find_vehicle"),
+    ("button", "wake", "vehicle_wake", "wake_vehicle"),
+    ("button", "refresh_position", "position_refresh", "refresh_position"),
+    ("button", "refresh_full_status", "diagnostics_refresh_status", "refresh_full_status"),
+    ("button", "message_read", "message_read", "mark_messages_read"),
+)
+
+
+def _entity_id_renames(hass: HomeAssistant) -> tuple[tuple[str, str, str, str], ...]:
+    """Pick the rename table for the Home Assistant language.
+
+    Polish ids stay Polish. English ids stay English. Any other language keeps
+    the ids it already has, so a Hungarian install is not rewritten into Polish.
+    """
+    language = getattr(getattr(hass, "config", None), "language", None)
+    if isinstance(language, str) and language.lower().startswith("pl"):
+        return POLISH_ENTITY_ID_RENAMES
+    if isinstance(language, str) and language.lower().startswith("en"):
+        return ENGLISH_ENTITY_ID_RENAMES
+    return ()
+
 
 def async_rename_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Move entity ids still carrying an old translated slug to the current one."""
     registry = er.async_get(hass)
-    for domain, key, old_slug, new_slug in ENTITY_ID_RENAMES:
+    for domain, key, old_slug, new_slug in _entity_id_renames(hass):
         for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
             if entity.domain != domain or not entity.unique_id.endswith(f"_{key}"):
                 continue
             object_id = entity.entity_id.partition(".")[2]
-            if not object_id.endswith(old_slug) or object_id.endswith(new_slug):
+            if not object_id.endswith(old_slug):
+                continue
+            # Already migrated. A shorter new slug (`online`) is still a suffix
+            # of a longer old one (`pojazd_online`), so that case must rename.
+            if object_id.endswith(new_slug) and not old_slug.endswith(new_slug):
                 continue
             new_id = f"{domain}.{object_id[: -len(old_slug)]}{new_slug}"
             if registry.async_get(new_id) is None:

@@ -283,7 +283,7 @@ SENSOR_DESCRIPTIONS: tuple[CheryEuropeSensorEntityDescription, ...] = (
     ),
     CheryEuropeSensorEntityDescription(
         key="climate_min_temperature",
-        name="Climate minimum temperature",
+        name="Minimum climate temperature",
         translation_key="climate_min_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
@@ -292,7 +292,7 @@ SENSOR_DESCRIPTIONS: tuple[CheryEuropeSensorEntityDescription, ...] = (
     ),
     CheryEuropeSensorEntityDescription(
         key="climate_max_temperature",
-        name="Climate maximum temperature",
+        name="Maximum climate temperature",
         translation_key="climate_max_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
@@ -480,7 +480,7 @@ STATUS_SENSOR_DESCRIPTIONS: tuple[CheryEuropeSensorEntityDescription, ...] = (
     ),
     CheryEuropeSensorEntityDescription(
         key="probe_status",
-        name="Position probe result",
+        name="Position result",
         translation_key="probe_status",
         icon="mdi:crosshairs-gps",
         entity_category=EntityCategory.DIAGNOSTIC,

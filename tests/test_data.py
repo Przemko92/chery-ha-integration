@@ -683,11 +683,14 @@ def test_entity_id_renames_match_the_polish_names() -> None:
 
     from homeassistant.util import slugify
 
-    from custom_components.chery_europe.entity import ENTITY_ID_RENAMES, UID_TRANSLATION_KEYS
+    from custom_components.chery_europe.entity import (
+        POLISH_ENTITY_ID_RENAMES,
+        UID_TRANSLATION_KEYS,
+    )
 
     path = Path(__file__).parent.parent / "custom_components/chery_europe/translations/pl.json"
     translations = json.loads(path.read_text(encoding="utf-8"))["entity"]
-    for domain, key, _old_slug, new_slug in ENTITY_ID_RENAMES:
+    for domain, key, _old_slug, new_slug in POLISH_ENTITY_ID_RENAMES:
         translation_key = UID_TRANSLATION_KEYS.get(key, key)
         entry = translations.get(domain, {}).get(translation_key)
         assert entry is not None and "name" in entry, (
@@ -700,6 +703,97 @@ def test_entity_id_renames_match_the_polish_names() -> None:
             entry["name"],
             new_slug,
         )
+
+
+def test_entity_id_renames_match_the_english_names() -> None:
+    """English ids must slugify from the English name, with no Polish slug."""
+    import json
+    from pathlib import Path
+
+    from homeassistant.util import slugify
+
+    from custom_components.chery_europe.entity import (
+        ENGLISH_ENTITY_ID_RENAMES,
+        UID_TRANSLATION_KEYS,
+    )
+
+    path = Path(__file__).parent.parent / "custom_components/chery_europe/translations/en.json"
+    translations = json.loads(path.read_text(encoding="utf-8"))["entity"]
+    for domain, key, old_slug, new_slug in ENGLISH_ENTITY_ID_RENAMES:
+        translation_key = UID_TRANSLATION_KEYS.get(key, key)
+        entry = translations.get(domain, {}).get(translation_key)
+        assert entry is not None and "name" in entry
+        assert slugify(entry["name"]) == new_slug, (
+            domain,
+            translation_key,
+            entry["name"],
+            new_slug,
+        )
+        assert old_slug != new_slug
+        assert "pojazd" not in new_slug
+        assert "klimatyzacja" not in new_slug
+        assert "ladowanie" not in new_slug
+
+
+def test_english_entity_ids_are_not_rewritten_into_polish() -> None:
+    """An English Home Assistant keeps English ids, including ones 0.7.0 polonised."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock, call, patch
+
+    from custom_components.chery_europe.entity import async_rename_entity_ids
+
+    entities = [
+        SimpleNamespace(
+            entity_id="binary_sensor.tiggo_door_front_left",
+            unique_id="tiggo_door_front_left",
+            domain="binary_sensor",
+        ),
+        SimpleNamespace(
+            entity_id="binary_sensor.tiggo_pojazd_online",
+            unique_id="tiggo_online",
+            domain="binary_sensor",
+        ),
+        SimpleNamespace(
+            entity_id="select.tiggo_klimatyzacja_czas_pracy",
+            unique_id="tiggo_air_duration_select",
+            domain="select",
+        ),
+        SimpleNamespace(
+            entity_id="switch.tiggo_charging",
+            unique_id="tiggo_charging_switch",
+            domain="switch",
+        ),
+    ]
+    registry = Mock()
+    registry.async_get.return_value = None
+    hass = Mock()
+    hass.config.language = "en"
+    entry = SimpleNamespace(entry_id="entry-1")
+
+    with (
+        patch("custom_components.chery_europe.entity.er.async_get", return_value=registry),
+        patch(
+            "custom_components.chery_europe.entity.er.async_entries_for_config_entry",
+            return_value=entities,
+        ),
+    ):
+        async_rename_entity_ids(hass, entry)
+        renamed = {
+            call.args[0]: call.kwargs["new_entity_id"]
+            for call in registry.async_update_entity.call_args_list
+        }
+        for entity in entities:
+            entity.entity_id = renamed[entity.entity_id]
+        registry.async_update_entity.reset_mock()
+        async_rename_entity_ids(hass, entry)
+
+    assert renamed == {
+        "binary_sensor.tiggo_door_front_left": "binary_sensor.tiggo_front_left_door",
+        "binary_sensor.tiggo_pojazd_online": "binary_sensor.tiggo_online",
+        "select.tiggo_klimatyzacja_czas_pracy": "select.tiggo_climate_runtime",
+        "switch.tiggo_charging": "switch.tiggo_start_charging",
+    }
+    registry.async_update_entity.assert_not_called()
 
 
 def test_tire_entity_ids_group_by_wheel() -> None:
@@ -717,6 +811,7 @@ def test_tire_entity_ids_group_by_wheel() -> None:
     registry = Mock()
     registry.async_get.return_value = None
     hass = Mock()
+    hass.config.language = "pl"
     entry = SimpleNamespace(entry_id="entry-1")
 
     with (
@@ -756,6 +851,7 @@ def test_alarm_content_entity_id_follows_the_new_translation() -> None:
     registry = Mock()
     registry.async_get.return_value = None
     hass = Mock()
+    hass.config.language = "pl"
     entry = SimpleNamespace(entry_id="entry-1")
 
     with (
