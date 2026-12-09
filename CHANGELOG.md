@@ -1,10 +1,101 @@
 # Changelog
 
+## 0.7.0b5
+
+Poprawka nazw po wydaniu 0.7.0. Przy starcie integracja wybiera tabelę identyfikatorów według języka Home Assistanta. Polski zostaje przy polskich `entity_id`. Angielski dostaje angielskie nazwy i angielskie `entity_id`. Inny język (na przykład węgierski) nie jest przepisywany.
+
+### Polski
+
+Widoczne polskie nazwy i polskie `entity_id` są takie jak w 0.7.0. Tabela poniżej dalej obowiązuje, gdy język Home Assistanta to polski.
+
+Angielskie nazwy nie są już kalką polskiego szyku. `Online` nie zmienia się w `pojazd_online`, a czas pracy klimatyzacji po angielsku zostaje `climate_runtime`.
+
+### English
+
+Display names are ordinary English. They no longer follow the Polish word order (`Range total`, `Vehicle find`, `Updates automatic`, `Door front left`).
+
+On the first start, an English Home Assistant renames entity ids to the slug of the English name. It does not write Polish slugs. If 0.7.0 already renamed an English entity to `pojazd_online` or `klimatyzacja_czas_pracy`, this build puts the English id back.
+
+The entity stays. Automations, scripts, dashboards and templates that stored the old `entity_id` have to be updated. Home Assistant does not rewrite those references.
+
+Seat heating and ventilation are selects, not switches, same as in 0.7.0. In English the platform changes and the slug stays: `switch.*_driver_seat_heating` is removed and `select.*_driver_seat_heating` is created.
+
+| Old English `entity_id` | New English `entity_id` |
+| --- | --- |
+| `sensor.*_range` | `sensor.*_total_range` |
+| `sensor.*_range_total` | `sensor.*_total_range` |
+| `sensor.*_odometer` | `sensor.*_total_odometer` |
+| `sensor.*_odometer_total` | `sensor.*_total_odometer` |
+| `sensor.*_range_electric` | `sensor.*_electric_range` |
+| `sensor.*_odometer_electric` | `sensor.*_electric_odometer` |
+| `sensor.*_range_fuel` | `sensor.*_fuel_range` |
+| `sensor.*_fuel_remaining` | `sensor.*_fuel_level` |
+| `sensor.*_power_consumption` | `sensor.*_energy_consumption` |
+| `sensor.*_climate_minimum_temperature` | `sensor.*_minimum_climate_temperature` |
+| `sensor.*_climate_min_temperature` | `sensor.*_minimum_climate_temperature` |
+| `sensor.*_climate_maximum_temperature` | `sensor.*_maximum_climate_temperature` |
+| `sensor.*_climate_max_temperature` | `sensor.*_maximum_climate_temperature` |
+| `sensor.*_last_data_update` | `sensor.*_last_update` |
+| `sensor.*_diagnostics_last_update` | `sensor.*_last_update` |
+| `sensor.*_diagnostics_command_result` | `sensor.*_command_result` |
+| `sensor.*_diagnostics_command_error_code` | `sensor.*_command_error_code` |
+| `sensor.*_diagnostics_command_error` | `sensor.*_command_error` |
+| `sensor.*_diagnostics_wake_result` | `sensor.*_wake_result` |
+| `sensor.*_position_probe_result` | `sensor.*_position_result` |
+| `sensor.*_diagnostics_position_result` | `sensor.*_position_result` |
+| `sensor.*_departure_next` | `sensor.*_next_departure` |
+| `sensor.*_diagnostics_mqtt_reply` | `sensor.*_mqtt_reply` |
+| `binary_sensor.*_vehicle_online` | `binary_sensor.*_online` |
+| `binary_sensor.*_pojazd_online` | `binary_sensor.*_online` |
+| `binary_sensor.*_charging_active` | `binary_sensor.*_charging` |
+| `binary_sensor.*_charging_plan` | `binary_sensor.*_scheduled_charging` |
+| `binary_sensor.*_charging_fast_charger` | `binary_sensor.*_fast_charger_connected` |
+| `binary_sensor.*_vehicle_engine` | `binary_sensor.*_engine` |
+| `binary_sensor.*_battery_high_voltage` | `binary_sensor.*_high_voltage_system` |
+| `binary_sensor.*_climate_air_purification` | `binary_sensor.*_air_purification` |
+| `binary_sensor.*_door_front_left` | `binary_sensor.*_front_left_door` |
+| `binary_sensor.*_door_front_right` | `binary_sensor.*_front_right_door` |
+| `binary_sensor.*_door_rear_left` | `binary_sensor.*_rear_left_door` |
+| `binary_sensor.*_door_rear_right` | `binary_sensor.*_rear_right_door` |
+| `binary_sensor.*_window_front_left` | `binary_sensor.*_front_left_window` |
+| `binary_sensor.*_window_front_right` | `binary_sensor.*_front_right_window` |
+| `binary_sensor.*_window_rear_left` | `binary_sensor.*_rear_left_window` |
+| `binary_sensor.*_window_rear_right` | `binary_sensor.*_rear_right_window` |
+| `switch.*_window_front_defrost` | `switch.*_front_windshield_defrost` |
+| `switch.*_climate_air_purification` | `switch.*_air_purification` |
+| `switch.*_charging` | `switch.*_start_charging` |
+| `switch.*_charging_start` | `switch.*_start_charging` |
+| `switch.*_charging_plan` | `switch.*_scheduled_charging` |
+| `switch.*_updates_automatic` | `switch.*_automatic_updates` |
+| `switch.*_theft_alarm` | `switch.*_anti_theft_alarm` |
+| `switch.*_alarms_anti_theft` | `switch.*_anti_theft_alarm` |
+| `switch.*_departure_plan_monday` | `switch.*_monday_departure_plan` |
+| `switch.*_departure_plan_tuesday` | `switch.*_tuesday_departure_plan` |
+| `switch.*_departure_plan_wednesday` | `switch.*_wednesday_departure_plan` |
+| `switch.*_departure_plan_thursday` | `switch.*_thursday_departure_plan` |
+| `switch.*_departure_plan_friday` | `switch.*_friday_departure_plan` |
+| `switch.*_departure_plan_saturday` | `switch.*_saturday_departure_plan` |
+| `switch.*_departure_plan_sunday` | `switch.*_sunday_departure_plan` |
+| `lock.*_doors` | `lock.*_door_lock` |
+| `lock.*_doors_lock` | `lock.*_door_lock` |
+| `select.*_windows_all` | `select.*_windows` |
+| `select.*_sunroof_position` | `select.*_sunroof` |
+| `select.*_klimatyzacja_czas_pracy` | `select.*_climate_runtime` |
+| `button.*_position_locate` | `button.*_locate` |
+| `button.*_find_car` | `button.*_find_vehicle` |
+| `button.*_vehicle_find` | `button.*_find_vehicle` |
+| `button.*_vehicle_wake` | `button.*_wake_vehicle` |
+| `button.*_position_refresh` | `button.*_refresh_position` |
+| `button.*_diagnostics_refresh_status` | `button.*_refresh_full_status` |
+| `button.*_message_read` | `button.*_mark_messages_read` |
+
+The device-name prefix is unchanged. Only the ending moves, for example `sensor.tiggo_range_total` → `sensor.tiggo_total_range`.
+
 ## 0.7.0
 
 ### Important — entity names changed
 
-On the first start, entity ids that still use the old Polish name are renamed. The entity stays, but automations, scripts, dashboards and templates that stored the old `entity_id` stop working until they use the new one. Home Assistant does not rewrite those references. English entity ids stay, except `online` → `pojazd_online` and `climate_runtime` → `klimatyzacja_czas_pracy`. Display names change in both languages.
+On the first start, entity ids that still use the old Polish name are renamed when Home Assistant is in Polish. The entity stays, but automations, scripts, dashboards and templates that stored the old `entity_id` stop working until they use the new one. Home Assistant does not rewrite those references. 0.7.0b5 is the build that keeps English ids in English.
 
 Seat heating and ventilation are no longer switches. The old `switch` entities are removed and replaced by `select` entities (off / low / medium / high). They are not renamed in place.
 
@@ -12,7 +103,7 @@ Seat heating and ventilation are no longer switches. The old `switch` entities a
 
 Przy pierwszym uruchomieniu 0.7.0 integracja **zmienia identyfikatory encji** (`entity_id`), które nadal mają starą polską nazwę. Encja zostaje ta sama, ale automatyzacje, skrypty, pulpity, szablony i wszystko inne, co trzyma stary `entity_id`, przestaje działać, dopóki nie wskaże nowego identyfikatora. Home Assistant sam tych odwołań nie przepisuje.
 
-Dotyczy instalacji po polsku. Angielskie `entity_id` zostają, poza `online` → `pojazd_online` i `climate_runtime` → `klimatyzacja_czas_pracy`. Widoczne nazwy zmieniają się w obu językach: encje są pogrupowane rodzinami (bateria, ładowanie, klimatyzacja, pojazd, diagnostyka, koła).
+Dotyczy instalacji po polsku. Od 0.7.0b5 angielski Home Assistant dostaje angielskie nazwy i angielskie `entity_id`, opisane wyżej. Polskie nazwy dalej są pogrupowane rodzinami (bateria, ładowanie, klimatyzacja, pojazd, diagnostyka, koła).
 
 **Ogrzewanie i wentylacja foteli** to już nie przełączniki. Stare encje `switch` są usuwane i w ich miejsce powstają listy `select` (wyłączone / niski / średni / wysoki). Tych encji integracja nie przemianowuje — stary przełącznik znika.
 
@@ -63,7 +154,6 @@ Prefiks urządzenia zostaje. Zmienia się tylko końcówka, na przykład `sensor
 | `switch.*_chlodz_wszystko` | `switch.*_klimatyzacja_lo` |
 | `switch.*_klimatyzacja_chlodz_wszystko` | `switch.*_klimatyzacja_lo` |
 | `select.*_czas_pracy_klimatyzacji` | `select.*_klimatyzacja_czas_pracy` |
-| `select.*_climate_runtime` | `select.*_klimatyzacja_czas_pracy` |
 | `switch.*_ogrzewanie_przedniej_szyby` | `switch.*_szyba_przednia_ogrzewanie` |
 | `switch.*_odmrazanie_przedniej_szyby_nawiew` | `switch.*_szyba_przednia_odmrazanie` |
 | `switch.*_szyba_przednia_odmrazanie_nawiew` | `switch.*_szyba_przednia_odmrazanie` |

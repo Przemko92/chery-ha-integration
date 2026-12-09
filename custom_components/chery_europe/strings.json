@@ -113,7 +113,7 @@
         "name": "Fuel level"
       },
       "range": {
-        "name": "Range total"
+        "name": "Total range"
       },
       "tire_pressure_front_left": {
         "name": "Front left tire pressure"
@@ -128,19 +128,19 @@
         "name": "Rear right tire pressure"
       },
       "odometer": {
-        "name": "Odometer total"
+        "name": "Total odometer"
       },
       "electric_range": {
-        "name": "Range electric"
+        "name": "Electric range"
       },
       "electric_odometer": {
-        "name": "Odometer electric"
+        "name": "Electric odometer"
       },
       "vehicle_speed": {
         "name": "Vehicle speed"
       },
       "fuel_range": {
-        "name": "Range fuel"
+        "name": "Fuel range"
       },
       "power_consumption": {
         "name": "Energy consumption"
@@ -180,28 +180,28 @@
         "name": "Vehicle picture"
       },
       "climate_min_temperature": {
-        "name": "Climate min. temperature"
+        "name": "Minimum climate temperature"
       },
       "climate_max_temperature": {
-        "name": "Climate max. temperature"
+        "name": "Maximum climate temperature"
       },
       "last_data_update": {
-        "name": "Diagnostics last update"
+        "name": "Last update"
       },
       "command_status": {
-        "name": "Diagnostics command result"
+        "name": "Command result"
       },
       "command_error_code": {
-        "name": "Diagnostics command error code"
+        "name": "Command error code"
       },
       "command_error_text": {
-        "name": "Diagnostics command error"
+        "name": "Command error"
       },
       "wake_status": {
-        "name": "Diagnostics wake result"
+        "name": "Wake result"
       },
       "probe_status": {
-        "name": "Diagnostics position result"
+        "name": "Position result"
       },
       "tire_temperature_front_left": {
         "name": "Front left tire temperature"
@@ -219,7 +219,7 @@
         "name": "Departure plans"
       },
       "prepare_next_departure": {
-        "name": "Departure next"
+        "name": "Next departure"
       },
       "alerts": {
         "name": "Alerts"
@@ -245,55 +245,55 @@
     },
     "binary_sensor": {
       "online": {
-        "name": "Vehicle online"
+        "name": "Online"
       },
       "charging": {
-        "name": "Charging active"
+        "name": "Charging"
       },
       "appointment_charging": {
-        "name": "Charging plan"
+        "name": "Scheduled charging"
       },
       "charge_gun_connected": {
         "name": "Charging cable connected"
       },
       "fast_charge_gun_connected": {
-        "name": "Charging fast charger"
+        "name": "Fast charger connected"
       },
       "engine": {
-        "name": "Vehicle engine"
+        "name": "Engine"
       },
       "high_voltage": {
-        "name": "Battery high voltage"
+        "name": "High-voltage system"
       },
       "air_purification": {
-        "name": "Climate air purification"
+        "name": "Air purification"
       },
       "door_front_left": {
-        "name": "Door front left"
+        "name": "Front left door"
       },
       "door_front_right": {
-        "name": "Door front right"
+        "name": "Front right door"
       },
       "door_rear_left": {
-        "name": "Door rear left"
+        "name": "Rear left door"
       },
       "door_rear_right": {
-        "name": "Door rear right"
+        "name": "Rear right door"
       },
       "hood": {
         "name": "Hood"
       },
       "window_front_left": {
-        "name": "Window front left"
+        "name": "Front left window"
       },
       "window_front_right": {
-        "name": "Window front right"
+        "name": "Front right window"
       },
       "window_rear_left": {
-        "name": "Window rear left"
+        "name": "Rear left window"
       },
       "window_rear_right": {
-        "name": "Window rear right"
+        "name": "Rear right window"
       },
       "info": {
         "name": "Info"
@@ -325,10 +325,10 @@
         "name": "Front windshield heating"
       },
       "front_windshield_defrost": {
-        "name": "Window front defrost"
+        "name": "Front windshield defrost"
       },
       "air_purification": {
-        "name": "Climate air purification"
+        "name": "Air purification"
       },
       "rear_window_defrost": {
         "name": "Rear window heating"
@@ -337,13 +337,13 @@
         "name": "Steering wheel heating"
       },
       "charging": {
-        "name": "Charging start"
+        "name": "Start charging"
       },
       "scheduled_charging": {
-        "name": "Charging plan"
+        "name": "Scheduled charging"
       },
       "automatic_updates": {
-        "name": "Updates automatic"
+        "name": "Automatic updates"
       },
       "heat_everything": {
         "name": "Climate HI"
@@ -352,31 +352,31 @@
         "name": "Climate LO"
       },
       "theft_alarm": {
-        "name": "Alarms anti-theft"
+        "name": "Anti-theft alarm"
       },
       "departure": {
         "name": "Departure plan"
       },
       "departure_monday": {
-        "name": "Departure plan Monday"
+        "name": "Monday departure plan"
       },
       "departure_tuesday": {
-        "name": "Departure plan Tuesday"
+        "name": "Tuesday departure plan"
       },
       "departure_wednesday": {
-        "name": "Departure plan Wednesday"
+        "name": "Wednesday departure plan"
       },
       "departure_thursday": {
-        "name": "Departure plan Thursday"
+        "name": "Thursday departure plan"
       },
       "departure_friday": {
-        "name": "Departure plan Friday"
+        "name": "Friday departure plan"
       },
       "departure_saturday": {
-        "name": "Departure plan Saturday"
+        "name": "Saturday departure plan"
       },
       "departure_sunday": {
-        "name": "Departure plan Sunday"
+        "name": "Sunday departure plan"
       }
     },
     "time": {
@@ -397,7 +397,7 @@
     },
     "lock": {
       "doors": {
-        "name": "Doors lock"
+        "name": "Door lock"
       }
     },
     "climate": {
@@ -412,7 +412,7 @@
     },
     "select": {
       "windows": {
-        "name": "Windows all",
+        "name": "Windows",
         "state": {
           "closed": "Closed",
           "vent": "Ventilation",
@@ -420,7 +420,7 @@
         }
       },
       "sunroof": {
-        "name": "Sunroof position",
+        "name": "Sunroof",
         "state": {
           "closed": "Closed",
           "tilt": "Tilt",
@@ -510,22 +510,22 @@
     },
     "button": {
       "locate": {
-        "name": "Position locate"
+        "name": "Locate"
       },
       "find_car": {
-        "name": "Vehicle find"
+        "name": "Find vehicle"
       },
       "wake": {
-        "name": "Vehicle wake"
+        "name": "Wake vehicle"
       },
       "refresh_position": {
-        "name": "Position refresh"
+        "name": "Refresh position"
       },
       "refresh_full_status": {
-        "name": "Diagnostics refresh status"
+        "name": "Refresh full status"
       },
       "message_read": {
-        "name": "Message read"
+        "name": "Mark messages read"
       },
       "departure_in_15_min": {
         "name": "Departure in 15 minutes"
