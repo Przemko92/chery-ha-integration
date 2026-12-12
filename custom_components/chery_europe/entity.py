@@ -261,6 +261,10 @@ ENGLISH_ENTITY_ID_RENAMES = (
     ("sensor", "electric_range", "range_electric", "electric_range"),
     ("sensor", "electric_odometer", "odometer_electric", "electric_odometer"),
     ("sensor", "fuel_range", "range_fuel", "fuel_range"),
+    # Repair component readings accidentally renamed as totals by 0.7.1.
+    ("sensor", "electric_range", "electric_total_range", "electric_range"),
+    ("sensor", "fuel_range", "fuel_total_range", "fuel_range"),
+    ("sensor", "electric_odometer", "electric_total_odometer", "electric_odometer"),
     ("sensor", "fuel_level", "fuel_remaining", "fuel_level"),
     ("sensor", "power_consumption", "power_consumption", "energy_consumption"),
     ("sensor", "climate_min_temperature", "climate_minimum_temperature", "minimum_climate_temperature"),
@@ -339,21 +343,39 @@ def _entity_id_renames(hass: HomeAssistant) -> tuple[tuple[str, str, str, str], 
 
 def async_rename_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Move entity ids still carrying an old translated slug to the current one."""
+    rules: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    # Match the longest old slug first (e.g. klimatyzacja_grzej_wszystko
+    # before grzej_wszystko), so a partial match cannot duplicate the prefix.
+    renames = sorted(_entity_id_renames(hass), key=lambda rule: len(rule[2]), reverse=True)
+    for domain, key, old_slug, new_slug in renames:
+        rules.setdefault((domain, key), []).append((old_slug, new_slug))
+    if not rules:
+        return
+
     registry = er.async_get(hass)
-    for domain, key, old_slug, new_slug in _entity_id_renames(hass):
-        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if entity.domain != domain or not entity.unique_id.endswith(f"_{key}"):
+    prefix = f"{entry.entry_id}_"
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id.startswith(prefix):
+            # Additional vehicles have an eight-digit hex slot before the key.
+            key = re.sub(r"^[0-9a-f]{8}_", "", entity.unique_id[len(prefix) :])
+        else:
+            # Older ids still have a vehicle prefix. Prefer the longest known
+            # key so electric_range can never fall through to range.
+            key = entity.unique_id.partition("_")[2]
+            while key and (entity.domain, key) not in rules:
+                key = key.partition("_")[2]
+
+        object_id = entity.entity_id.partition(".")[2]
+        for old_slug, new_slug in rules.get((entity.domain, key), ()):
+            if object_id != old_slug and not object_id.endswith(f"_{old_slug}"):
                 continue
-            object_id = entity.entity_id.partition(".")[2]
-            if not object_id.endswith(old_slug):
-                continue
-            # Already migrated. A shorter new slug (`online`) is still a suffix
-            # of a longer old one (`pojazd_online`), so that case must rename.
+            # A shorter replacement (pojazd_online -> online) must still run.
             if object_id.endswith(new_slug) and not old_slug.endswith(new_slug):
                 continue
-            new_id = f"{domain}.{object_id[: -len(old_slug)]}{new_slug}"
+            new_id = f"{entity.domain}.{object_id[: -len(old_slug)]}{new_slug}"
             if registry.async_get(new_id) is None:
                 registry.async_update_entity(entity.entity_id, new_entity_id=new_id)
+            break
 
 
 #: Entities that are controlled while the car is in use rather than configured
