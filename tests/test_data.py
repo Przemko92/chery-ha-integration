@@ -796,17 +796,107 @@ def test_english_entity_ids_are_not_rewritten_into_polish() -> None:
     registry.async_update_entity.assert_not_called()
 
 
-def test_tire_entity_ids_group_by_wheel() -> None:
-    """Pressure and temperature of one wheel must end up next to each other."""
+@pytest.mark.parametrize("prefix", ["entry_1", "entry_1_0123abcd", "legacy"])
+def test_english_range_and_odometer_migration(prefix: str) -> None:
+    """Keep component readings separate from totals, even on a second startup."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from custom_components.chery_europe.entity import async_rename_entity_ids
+
+    registry = Mock()
+    registry.async_get.return_value = None
+    entry = SimpleNamespace(entry_id="entry_1")
+    hass = SimpleNamespace(config=SimpleNamespace(language="en"))
+    entities = [
+        SimpleNamespace(
+            domain="sensor",
+            unique_id=f"{prefix}_{key}",
+            entity_id=f"sensor.tiggo_9_{key}",
+        )
+        for key in ("electric_range", "fuel_range", "electric_odometer", "range", "odometer")
+    ]
+
+    def rename(old_id, *, new_entity_id):
+        next(e for e in entities if e.entity_id == old_id).entity_id = new_entity_id
+
+    registry.async_update_entity.side_effect = rename
+    with (
+        patch("custom_components.chery_europe.entity.er.async_get", return_value=registry),
+        patch(
+            "custom_components.chery_europe.entity.er.async_entries_for_config_entry",
+            return_value=entities,
+        ) as entries,
+    ):
+        async_rename_entity_ids(hass, entry)
+        assert [e.entity_id for e in entities] == [
+            "sensor.tiggo_9_electric_range",
+            "sensor.tiggo_9_fuel_range",
+            "sensor.tiggo_9_electric_odometer",
+            "sensor.tiggo_9_total_range",
+            "sensor.tiggo_9_total_odometer",
+        ]
+        entries.assert_called_once_with(registry, entry.entry_id)
+        registry.async_update_entity.reset_mock()
+        async_rename_entity_ids(hass, entry)
+        registry.async_update_entity.assert_not_called()
+
+
+def test_repair_only_stale_english_sensor_ids_with_free_targets() -> None:
+    """Repair 0.7.1 ids without overwriting an existing or customised name."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock, call, patch
+
+    from custom_components.chery_europe.entity import async_rename_entity_ids
+
+    registry = Mock()
+    registry.async_get.side_effect = lambda name: name if name == "sensor.other_fuel_range" else None
+    entities = [
+        SimpleNamespace(domain="sensor", unique_id=uid, entity_id=f"sensor.{slug}")
+        for uid, slug in (
+            ("car_electric_range", "tiggo_electric_total_range"),
+            ("car_fuel_range", "tiggo_fuel_total_range"),
+            ("car_electric_odometer", "tiggo_electric_total_odometer"),
+            ("car_0123abcd_fuel_range", "other_fuel_total_range"),
+            ("car_range", "custom_strange"),
+            ("car_spare_range", "tiggo_spare_range"),
+        )
+    ]
+    with (
+        patch("custom_components.chery_europe.entity.er.async_get", return_value=registry),
+        patch(
+            "custom_components.chery_europe.entity.er.async_entries_for_config_entry",
+            return_value=entities,
+        ),
+    ):
+        async_rename_entity_ids(
+            SimpleNamespace(config=SimpleNamespace(language="en")), SimpleNamespace(entry_id="car")
+        )
+    assert registry.async_update_entity.call_args_list == [
+        call("sensor.tiggo_electric_total_range", new_entity_id="sensor.tiggo_electric_range"),
+        call("sensor.tiggo_fuel_total_range", new_entity_id="sensor.tiggo_fuel_range"),
+        call("sensor.tiggo_electric_total_odometer", new_entity_id="sensor.tiggo_electric_odometer"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("domain", "key", "old", "new"),
+    [
+        ("sensor", "tire_pressure_front_left", "cisnienie_przedniej_lewej_opony", "kolo_przednie_lewe_cisnienie"),
+        ("switch", "heat_everything", "klimatyzacja_grzej_wszystko", "klimatyzacja_hi"),
+    ],
+)
+def test_polish_entity_ids_match_the_full_old_slug(domain, key, old, new) -> None:
+    """Keep the full vehicle prefix and replace the longest matching slug."""
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
     from custom_components.chery_europe.entity import async_rename_entity_ids
 
     entity = SimpleNamespace(
-        entity_id="sensor.wspolne_tiggo_cisnienie_przedniej_lewej_opony",
-        unique_id="wspolne_tiggo_tire_pressure_front_left",
-        domain="sensor",
+        entity_id=f"{domain}.wspolne_tiggo_{old}",
+        unique_id=f"wspolne_tiggo_{key}",
+        domain=domain,
     )
     registry = Mock()
     registry.async_get.return_value = None
@@ -824,8 +914,8 @@ def test_tire_entity_ids_group_by_wheel() -> None:
         async_rename_entity_ids(hass, entry)
 
     registry.async_update_entity.assert_called_once_with(
-        "sensor.wspolne_tiggo_cisnienie_przedniej_lewej_opony",
-        new_entity_id="sensor.wspolne_tiggo_kolo_przednie_lewe_cisnienie",
+        f"{domain}.wspolne_tiggo_{old}",
+        new_entity_id=f"{domain}.wspolne_tiggo_{new}",
     )
 
 
