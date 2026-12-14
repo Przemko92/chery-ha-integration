@@ -427,6 +427,67 @@ def test_apply_location_keeps_vehicle_timestamp():
     assert updated.latitude == pytest.approx(50.06)
 
 
+def test_older_location_fix_does_not_replace_status_coordinates():
+    """A parked queryVehicleLocation fix must not rewind a newer status position.
+
+    Speed lives on the status frame as vehicleSpeed. The location payload often
+    has no speed, so overwriting only the coordinates freezes the pin while the
+    speed attribute keeps changing.
+    """
+    driving = datetime(2026, 12, 9, 15, 0, tzinfo=UTC)
+    parked = datetime(2026, 12, 9, 8, 0, tzinfo=UTC)
+    data = CheryData(
+        vin="VIN123",
+        latitude=51.5,
+        longitude=-0.12,
+        gps_speed=113.0,
+        last_updated=driving.isoformat(),
+    )
+
+    updated = apply_location(
+        data,
+        {
+            "lat": "51.40",
+            "lon": "-0.10",
+            "gpsTime": str(int(parked.timestamp() * 1000)),
+            "resultTime": str(int(parked.timestamp() * 1000)),
+            "vehicleSpeed": "0",
+        },
+        ignore_older_than=data.last_updated,
+    )
+
+    assert updated is data
+    assert updated.latitude == pytest.approx(51.5)
+    assert updated.gps_speed == 113.0
+
+
+def test_newer_location_fix_replaces_status_coordinates():
+    driving = datetime(2026, 12, 9, 15, 0, tzinfo=UTC)
+    earlier = datetime(2026, 12, 9, 8, 0, tzinfo=UTC)
+    data = CheryData(
+        vin="VIN123",
+        latitude=51.4,
+        longitude=-0.1,
+        gps_speed=0.0,
+        last_updated=earlier.isoformat(),
+    )
+
+    updated = apply_location(
+        data,
+        {
+            "lat": "51.50",
+            "lon": "-0.12",
+            "gpsTime": str(int(driving.timestamp() * 1000)),
+            "vehicleSpeed": "113",
+        },
+        ignore_older_than=data.last_updated,
+    )
+
+    assert updated.latitude == pytest.approx(51.5)
+    assert updated.longitude == pytest.approx(-0.12)
+    assert updated.gps_speed == 113.0
+
+
 def test_freshness_stays_on_newer_timestamp_when_telemetry_is_unchanged():
     previous = CheryData(
         vin="VIN123",

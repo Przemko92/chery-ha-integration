@@ -293,7 +293,7 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             if not realtime:
                 self._sync_vehicle_identity(base)
                 self._apply_scan_interval(base)
-                merged = await self._merge_location(base)
+                merged = await self._merge_location(base, prefer_existing_fix=True)
                 merged = await self._merge_charge_appointment(merged)
                 merged = await self._merge_travel_appointment(merged)
                 merged = await self._merge_theft_alarm(merged)
@@ -303,7 +303,7 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
                 base,
                 CheryData.from_realtime(realtime, vin=vin),
             )
-            merged = await self._merge_location(merged)
+            merged = await self._merge_location(merged, prefer_existing_fix=True)
             merged = await self._merge_charge_appointment(merged)
             merged = await self._merge_travel_appointment(merged)
             merged = await self._merge_theft_alarm(merged)
@@ -424,8 +424,16 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             self._async_refresh_location()
         )
 
-    async def _merge_location(self, data: CheryData) -> CheryData:
-        """Attach GPS from queryVehicleLocation when the vehicle is reachable."""
+    async def _merge_location(
+        self, data: CheryData, *, prefer_existing_fix: bool = False
+    ) -> CheryData:
+        """Attach GPS from queryVehicleLocation when the vehicle is reachable.
+
+        A scheduled poll passes ``prefer_existing_fix`` so a cached parked
+        position cannot replace coordinates already parsed from the newer
+        status frame. A manual refresh still accepts the location payload,
+        which is how a locate command delivers a fix the status frame lacks.
+        """
         if not data.vin:
             return data
         try:
@@ -435,7 +443,12 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             return data
         if not location:
             return data
-        return apply_location(data, location)
+        reference = None
+        if prefer_existing_fix:
+            # last_updated is still the status-frame resultTime here. Freshness
+            # rewrites that clock only when the record is published.
+            reference = data.gps_time or data.last_updated
+        return apply_location(data, location, ignore_older_than=reference)
 
     async def _merge_charge_appointment(self, data: CheryData) -> CheryData:
         """Read the scheduled-charge plan. A failed query keeps the last plan."""
