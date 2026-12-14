@@ -465,10 +465,30 @@ def is_command_ack(payload: dict[str, Any] | None) -> bool:
     return True
 
 
-def apply_location(data: CheryData, payload: dict[str, Any] | None) -> CheryData:
-    """Merge GPS fields from a 1301 push or queryVehicleLocation payload."""
+def apply_location(
+    data: CheryData,
+    payload: dict[str, Any] | None,
+    *,
+    ignore_older_than: str | None = None,
+) -> CheryData:
+    """Merge GPS fields from a 1301 push or queryVehicleLocation payload.
+
+    ``ignore_older_than`` is the clock of a fix already on ``data`` (the status
+    frame's ``resultTime``, or ``gps_time``). queryVehicleLocation often repeats
+    the last parked position with an older ``gpsTime``/``resultTime``. Applying
+    that fix replaces live status coordinates while leaving ``vehicleSpeed``
+    untouched, so the tracker keeps moving its speed and freezes the pin.
+    """
     lat, lon = extract_coordinates(payload)
     if lat is None or lon is None or not isinstance(payload, dict):
+        return data
+    fix_time = _format_timestamp(_first(payload, "gpsTime", "positionTime", "resultTime"))
+    if (
+        ignore_older_than
+        and data.latitude is not None
+        and data.longitude is not None
+        and _is_older_timestamp(fix_time, ignore_older_than)
+    ):
         return data
     updates: dict[str, Any] = {"latitude": lat, "longitude": lon}
     gps_time = _format_timestamp(_first(payload, "gpsTime", "positionTime"))
@@ -602,6 +622,15 @@ def _newer_timestamp(current: str | None, candidate: str | None) -> str | None:
     if current_dt is None or candidate_dt > current_dt:
         return candidate
     return current
+
+
+def _is_older_timestamp(candidate: str | None, reference: str | None) -> bool:
+    """Return True when ``candidate`` is strictly earlier than ``reference``."""
+    candidate_dt = _parse_timestamp(candidate)
+    reference_dt = _parse_timestamp(reference)
+    if candidate_dt is None or reference_dt is None:
+        return False
+    return candidate_dt < reference_dt
 
 
 def merge_chery_data(base: CheryData, update: CheryData) -> CheryData:
