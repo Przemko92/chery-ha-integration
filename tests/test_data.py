@@ -488,6 +488,48 @@ def test_merge_chery_data_keeps_base_vin_and_overlays_realtime():
     assert merged.range_km == 275.0
 
 
+def test_merge_chery_data_empty_update_preserves_identity():
+    base = CheryData(vin="VIN123", battery_level=72.0)
+
+    assert merge_chery_data(base, CheryData()) is base
+
+
+def test_merge_chery_data_preserves_falsy_values_and_missing_fields():
+    base = CheryData(
+        vin="VIN123",
+        battery_level=72.0,
+        is_charging=True,
+        gps_speed=25.0,
+        latitude=50.0,
+        longitude=20.0,
+        messages=[{"id": 1}],
+        seat_levels={"driver_seat_heating": 2},
+        command_status="old",
+    )
+    update = CheryData(
+        battery_level=0.0,
+        is_charging=False,
+        gps_speed=0.0,
+        messages=[],
+        seat_levels={},
+        command_status="",
+    )
+
+    merged = merge_chery_data(base, update)
+
+    assert merged.vin == "VIN123"
+    assert merged.battery_level == 0.0
+    assert merged.is_charging is False
+    assert merged.gps_speed == 0.0
+    assert (merged.latitude, merged.longitude) == (50.0, 20.0)
+    assert merged.messages is update.messages
+    assert merged.seat_levels is update.seat_levels
+    assert merged.command_status == ""
+    assert base.battery_level == 72.0
+    assert base.is_charging is True
+    assert base.messages == [{"id": 1}]
+
+
 def test_from_realtime_maps_extended_vehicle_state():
     data = CheryData.from_realtime(
         {

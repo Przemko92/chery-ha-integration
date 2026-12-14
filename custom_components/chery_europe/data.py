@@ -606,12 +606,12 @@ def _newer_timestamp(current: str | None, candidate: str | None) -> str | None:
 
 def merge_chery_data(base: CheryData, update: CheryData) -> CheryData:
     """Merge realtime values into a base vehicle record."""
-    merged = base
+    updates = {}
     for field_name in CheryData.__dataclass_fields__:
         value = getattr(update, field_name)
         if value is not None:
-            merged = replace(merged, **{field_name: value})
-    return merged
+            updates[field_name] = value
+    return replace(base, **updates) if updates else base
 
 
 def apply_command_feedback(data: CheryData, command_id: str, **kwargs: Any) -> CheryData:
