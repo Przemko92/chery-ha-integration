@@ -44,7 +44,9 @@ from .data import (
     apply_location,
     apply_messages,
     apply_travel_appointment,
+    extract_coordinates,
     is_command_ack,
+    is_older_fix,
     merge_chery_data,
     vehicle_display_name,
 )
@@ -60,6 +62,15 @@ from .pin import resolve_pin
 from .vehicle_commands import DEFAULT_AIR_DURATION
 
 _LOGGER = logging.getLogger(__name__)
+_WAITING_GPS = "Locate sent — waiting for GPS fix… ⏳"
+
+
+def _has_position(data: CheryData) -> bool:
+    return (
+        data.latitude is not None and -90 <= data.latitude <= 90
+        and data.longitude is not None and -180 <= data.longitude <= 180
+    )
+
 
 # The reply sensor keeps an excerpt, not megabytes of telemetry: a status push
 # is easily 100 kB and the attributes are stored in the recorder.
@@ -184,6 +195,8 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         self._watch_unsub = None
         self._keepalive_unsub = None
         self._location_refresh_task = None
+        self._last_status_fix: tuple[str, float | None, float | None] | None = None
+        self._last_query: tuple[str, float, float] | None = None
         self._wake_task: asyncio.Task | None = None
         self.update_poll_options(entry.options)
         super().__init__(
@@ -246,6 +259,7 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
     async def _async_update_data(self) -> CheryData:
         """Fetch the latest data from Chery Europe."""
         try:
+            at_start = getattr(self, "data", None)
             vehicles = await self.api.get_vehicle_list()
             if not vehicles:
                 return getattr(self, "data", None) or CheryData()
@@ -271,6 +285,9 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             base = CheryData.from_api_response(first_vehicle)
             if not base.vin and vin:
                 base = replace(base, vin=vin)
+            # The account list can contain an old parking spot after shutdown.
+            if at_start and at_start.vin == vin and _has_position(at_start):
+                base = replace(base, latitude=None, longitude=None, gps_time=None)
             try:
                 self.permissions = await self.api.get_vehicle_authority(vin)
                 self._permissions_loaded = True
@@ -291,34 +308,76 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
                 base = await self._merge_messages(base)
                 return self._publish_data(base)
             if not realtime:
+                _LOGGER.debug("GPS status pair=False (no frame)")
                 self._sync_vehicle_identity(base)
                 self._apply_scan_interval(base)
-                merged = await self._merge_location(base)
+                merged = await self._merge_location(base, prefer_existing_fix=True)
                 merged = await self._merge_charge_appointment(merged)
                 merged = await self._merge_travel_appointment(merged)
                 merged = await self._merge_theft_alarm(merged)
                 merged = await self._merge_messages(merged)
-                return self._publish_data(merged)
-            merged = merge_chery_data(
-                base,
-                CheryData.from_realtime(realtime, vin=vin),
+                return self._publish_poll(merged, at_start)
+            status = CheryData.from_realtime(realtime, vin=vin)
+            _LOGGER.debug("GPS status pair=%s", _has_position(status))
+            if (
+                at_start and at_start.vin == vin and _has_position(at_start)
+                and is_older_fix(status.gps_time, at_start.gps_time)
+            ):
+                status = replace(status, latitude=None, longitude=None, gps_time=None)
+                _LOGGER.debug("GPS status older than last fix, retaining previous pair")
+            merged = merge_chery_data(base, status)
+            # A changing speed alone is not evidence that the status pin moved.
+            fix = (vin, status.latitude, status.longitude)
+            moved = (
+                _has_position(status) and self._last_status_fix is not None
+                and self._last_status_fix[0] == vin and self._last_status_fix != fix
             )
-            merged = await self._merge_location(merged)
+            if _has_position(status):
+                self._last_status_fix = fix
+            merged = await self._merge_location(
+                merged, prefer_existing_fix=True,
+                driving_fix=moved and (status.gps_speed or 0) > 0,
+            )
             merged = await self._merge_charge_appointment(merged)
             merged = await self._merge_travel_appointment(merged)
             merged = await self._merge_theft_alarm(merged)
             merged = await self._merge_messages(merged)
             self._sync_vehicle_identity(merged)
             self._apply_scan_interval(merged)
-            return self._publish_data(merged)
+            return self._publish_poll(merged, at_start)
         except CheryEuropeAuthError as exc:
             raise ConfigEntryAuthFailed("Chery Europe authentication failed") from exc
         except Exception as exc:
             _LOGGER.exception("Chery Europe data update failed")
             raise UpdateFailed("Failed to update Chery Europe data") from exc
 
+    def _publish_poll(self, merged: CheryData, at_start: CheryData | None) -> CheryData:
+        """Keep a concurrent GPS push unless the poll is demonstrably newer."""
+        # A push can arrive during any of the awaits in this poll.
+        current = getattr(self, "data", None)
+        if (
+            current and current.vin == merged.vin and _has_position(current)
+            and current is not at_start
+            and (not at_start or (current.latitude, current.longitude, current.gps_time)
+                 != (at_start.latitude, at_start.longitude, at_start.gps_time))
+            and not is_older_fix(current.gps_time, merged.gps_time)
+        ):
+            merged = replace(merged, latitude=current.latitude, longitude=current.longitude,
+                             gps_time=current.gps_time)
+            _LOGGER.debug("GPS selected concurrent push")
+        return self._publish_data(merged)
+
     def _publish_data(self, data: CheryData) -> CheryData:
         """Preserve last-known fields and keep the data-age clock monotonic."""
+        current = getattr(self, "data", None)
+        if not _has_position(data):
+            # A sleeping car may omit GPS. Never carry a fix across vehicles.
+            previous = current if current and current.vin == data.vin and data.vin else None
+            if previous and _has_position(previous):
+                data = replace(data, latitude=previous.latitude, longitude=previous.longitude,
+                               gps_time=previous.gps_time)
+            else:
+                data = replace(data, latitude=None, longitude=None, gps_time=None)
         data = self._preserve_control_state(data)
         data = apply_data_freshness(getattr(self, "data", None), data)
         return self._preserve_status(data)
@@ -424,8 +483,14 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             self._async_refresh_location()
         )
 
-    async def _merge_location(self, data: CheryData) -> CheryData:
-        """Attach GPS from queryVehicleLocation when the vehicle is reachable."""
+    async def _merge_location(
+        self, data: CheryData, *, prefer_existing_fix: bool = False, driving_fix: bool = False
+    ) -> CheryData:
+        """Attach GPS from queryVehicleLocation when the vehicle is reachable.
+
+        Compare scheduled status and query fixes. Manual refreshes return
+        the input object when no changed position or GPS time is available.
+        """
         if not data.vin:
             return data
         try:
@@ -433,9 +498,52 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         except Exception as exc:  # noqa: BLE001
             _LOGGER.debug("Vehicle location unavailable for %s: %s", data.vin, exc)
             return data
-        if not location:
+        lat, lon = extract_coordinates(location)
+        if lat is None or lon is None:
+            _LOGGER.debug("GPS query pair=False, no overlay")
             return data
-        return apply_location(data, location)
+        query = (data.vin, lat, lon)
+        repeated = self._last_query == query
+        self._last_query = query
+        current = getattr(self, "data", None)
+        # Once the live fix has displaced a stuck query, a stop or a
+        # speed-only frame must not bring that same parked pin back.
+        displaced = (
+            repeated and current is not None and current.vin == data.vin
+            and _has_position(current)
+            and (current.latitude, current.longitude) != (lat, lon)
+        )
+        had_position = _has_position(data)
+        if (
+            prefer_existing_fix and not had_position
+            and current and current.vin == data.vin and _has_position(current)
+        ):
+            data = replace(
+                data, latitude=current.latitude, longitude=current.longitude,
+                gps_time=current.gps_time,
+            )
+        reference = data.gps_time
+        if prefer_existing_fix and had_position:
+            # last_updated is still the status-frame resultTime here. Freshness
+            # rewrites that clock only when the record is published.
+            reference = data.gps_time or data.last_updated
+        updated = apply_location(
+            data, location, ignore_older_than=reference,
+            prefer_status=(displaced or (driving_fix and repeated))
+            and (lat, lon) != (data.latitude, data.longitude),
+        )
+        _LOGGER.debug(
+            "GPS query pair=True repeated=%s selected=%s", repeated,
+            "query" if updated is not data else "frame" if had_position else "previous",
+        )
+        if prefer_existing_fix and data.gps_speed is not None and updated.gps_speed != data.gps_speed:
+            # A location response can have a stale zero even while driving.
+            updated = replace(updated, gps_speed=data.gps_speed)
+        if not prefer_existing_fix and (
+            updated.latitude, updated.longitude, updated.gps_time
+        ) == (data.latitude, data.longitude, data.gps_time):
+            return data
+        return updated
 
     async def _merge_charge_appointment(self, data: CheryData) -> CheryData:
         """Read the scheduled-charge plan. A failed query keeps the last plan."""
@@ -740,16 +848,26 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
 
     async def _async_refresh_location(self) -> None:
         """Retry location reads after vehicleLocation has woken the car."""
+        waiting = self.data is not None and self.data.probe_status == _WAITING_GPS
         for delay in (2, 5, 10, 20):
             await asyncio.sleep(delay)
+            if waiting and self.data and self.data.probe_status != _WAITING_GPS:
+                return
             if self.data is None or not self.data.vin:
                 return
-            updated = await self._merge_location(self.data)
-            if updated.latitude is not None and updated.longitude is not None:
-                if updated is not self.data:
-                    self.async_set_updated_data(self._publish_data(updated))
+            before = self.data
+            updated = await self._merge_location(before)
+            if self.data is not before:
+                # An MQTT fix can arrive while the request is in flight.
+                if self.data is None or self.data.probe_status != _WAITING_GPS:
+                    return
+                continue
+            if updated is not before:
+                self.async_set_updated_data(self._publish_data(updated))
                 self._update_status(probe_status="Position updated ✅")
                 return
+        if self.data and self.data.probe_status == _WAITING_GPS:
+            self._update_status(probe_status="No GPS fix received — try again later")
 
     async def _refresh_after_command_safe(self) -> None:
         for delay in POST_COMMAND_REFRESH_DELAYS:
@@ -803,10 +921,18 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             raise HomeAssistantError("Vehicle is unavailable")
         self._update_status(probe_status="Reading vehicle position…")
         try:
-            updated = await self._merge_location(self.data)
-            if updated.latitude is not None and updated.longitude is not None:
+            before = self.data
+            updated = await self._merge_location(before)
+            if self.data is not before:
+                if self.data and self.data.probe_status == "Reading vehicle position…":
+                    self._update_status(probe_status="Position changed during refresh — check tracker")
+                return
+            if updated is not before:
                 self.async_set_updated_data(self._publish_data(updated))
                 self._update_status(probe_status="Position updated ✅")
+                return
+            if _has_position(before):
+                self._update_status(probe_status="No new GPS fix — keeping last position")
                 return
             pin = resolve_pin(self.entry)
             response = await self.api.send_command(vin, "ve_1209", pin)
@@ -814,7 +940,7 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
                 message = response.get("message") or response.get("code")
                 raise CheryEuropeCommandError(f"Chery Europe command failed: {message}")
             self.schedule_location_refresh()
-            self._update_status(probe_status="Locate sent — waiting for GPS fix… ⏳")
+            self._update_status(probe_status=_WAITING_GPS)
         except CheryEuropeException as exc:
             self._update_status(probe_status=f"Position read failed ❌: {exc}")
             raise
@@ -993,13 +1119,32 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         mine = self.vin_filter or self.data.vin
         if incoming and mine and incoming != mine:
             return
-        located = apply_location(self.data, payload)
+        before = self.data
+        lat, lon = extract_coordinates(payload)
+        if service == "1301":
+            _LOGGER.debug("GPS 1301 pair=%s", lat is not None)
+        located = apply_location(
+            before, payload,
+            ignore_older_than=before.gps_time,
+            prefer_status=(
+                service == "1301" and _has_position(before)
+                and self._last_query == (before.vin, lat, lon)
+                and (lat, lon) != (before.latitude, before.longitude)
+            ),
+        )
         if located is not self.data:
             self.async_set_updated_data(self._publish_data(located))
+            if (
+                service == "1301" and before.probe_status == _WAITING_GPS
+                and (before.latitude, before.longitude, before.gps_time)
+                != (located.latitude, located.longitude, located.gps_time)
+            ):
+                self._update_status(probe_status="Position updated ✅")
             if service == "1301" or is_command_ack(payload):
                 return
         elif service == "1301":
-            self.schedule_location_refresh()
+            if lat is None:
+                self.schedule_location_refresh()
             return
         if is_command_ack(payload):
             return
