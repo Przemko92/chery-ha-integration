@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
@@ -57,6 +58,9 @@ SEAT_EXCLUSIVE_ATTR = {
     "rear_right_seat_heating": "rear_right_seat_ventilation",
     "rear_right_seat_ventilation": "rear_right_seat_heating",
 }
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -185,6 +189,9 @@ class CheryData:
 
         try:
             if isinstance(response, VehicleStatus):
+                lat, lon = extract_coordinates(
+                    {"lat": response.latitude, "lon": response.longitude}
+                )
                 return cls(
                     vin=response.vin,
                     battery_level=_as_float(response.battery_level),
@@ -195,8 +202,8 @@ class CheryData:
                     exterior_temperature=_as_float(response.exterior_temperature),
                     is_locked=_as_bool(response.is_locked),
                     is_charging=_as_bool(response.is_charging),
-                    latitude=_as_float(response.latitude),
-                    longitude=_as_float(response.longitude),
+                    latitude=lat,
+                    longitude=lon,
                     last_updated=response.last_updated,
                     front_windshield_heating=_as_bool(response.front_windshield_heating),
                     rear_window_defrost=_as_bool(response.rear_window_defrost),
@@ -214,6 +221,7 @@ class CheryData:
             if not isinstance(response, dict):
                 return cls()
 
+            lat, lon = extract_coordinates(response)
             return cls(
                 vin=_first(response, "vin", "VIN", "vehicleVin"),
                 battery_level=_as_float(_first(response, "battery_level", "batteryLevel", "soc")),
@@ -230,8 +238,8 @@ class CheryData:
                 ),
                 is_locked=_as_bool(_first(response, "is_locked", "isLocked", "locked")),
                 is_charging=_as_bool(_first(response, "is_charging", "isCharging", "charging")),
-                latitude=_as_float(_first(response, "latitude", "lat")),
-                longitude=_as_float(_first(response, "longitude", "lon", "lng")),
+                latitude=lat,
+                longitude=lon,
                 last_updated=_format_timestamp(
                     _first(response, "resultTime", "last_updated", "lastUpdated", "timestamp", "updateTime")
                 ),
@@ -278,6 +286,7 @@ class CheryData:
         vin: str | None = None,
     ) -> CheryData:
         """Build normalized data from a tspconsole realtime payload."""
+        lat, lon = extract_coordinates(payload)
         battery_level = _as_float(payload.get("dumpEnergy"))
         electric_range = _as_float(
             _first(payload, "pureElectricRange", "dynamicPureElectricRange")
@@ -368,9 +377,9 @@ class CheryData:
             engine_on=_state_on(payload.get("engineState")),
             online=_state_on(payload.get("onlineStatus")),
             hv_high_voltage_on=_state_on(payload.get("hVoltageState")),
-            latitude=_as_float(_first(payload, "lat", "latitude", "wgsLat", "gcjLat")),
-            longitude=_as_float(_first(payload, "lon", "longitude", "lng", "wgsLon", "gcjLon")),
-            gps_time=_format_timestamp(_first(payload, "gpsTime", "positionTime")),
+            latitude=lat,
+            longitude=lon,
+            gps_time=_format_timestamp(_first(payload, "gpsTime", "positionTime")) if lat is not None else None,
             gps_direction=_as_float(_first(payload, "direction", "heading")),
             gps_speed=_as_float(_first(payload, "vehicleSpeed", "gpsSpeed", "speed")),
             last_updated=_format_timestamp(
@@ -442,12 +451,26 @@ def vehicle_display_name(data: CheryData) -> str:
 
 
 def extract_coordinates(payload: dict[str, Any] | None) -> tuple[float | None, float | None]:
-    """Return WGS/GCJ lat/lon from a location or MQTT payload."""
+    """Read a whole map fix. Never mix datums or assume GCJ is WGS-84."""
     if not isinstance(payload, dict):
         return None, None
-    lat = _as_float(_first(payload, "lat", "latitude", "wgsLat", "gcjLat"))
-    lon = _as_float(_first(payload, "lon", "lng", "longitude", "wgsLon", "gcjLon"))
-    return lat, lon
+    for lat_key, lon_key in (
+        ("wgsLat", "wgsLon"), ("lat", "lon"), ("lat", "lng"),
+        ("latitude", "longitude"), ("latitude", "lon"), ("latitude", "lng"),
+        ("lat", "longitude"),
+    ):
+        raw_lat, raw_lon = payload.get(lat_key), payload.get(lon_key)
+        if raw_lat is None or raw_lon is None:
+            continue
+        if isinstance(raw_lat, bool) or isinstance(raw_lon, bool):
+            continue
+        try:
+            lat, lon = float(raw_lat), float(raw_lon)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
+    return None, None
 
 
 def is_command_ack(payload: dict[str, Any] | None) -> bool:
@@ -465,15 +488,47 @@ def is_command_ack(payload: dict[str, Any] | None) -> bool:
     return True
 
 
-def apply_location(data: CheryData, payload: dict[str, Any] | None) -> CheryData:
-    """Merge GPS fields from a 1301 push or queryVehicleLocation payload."""
+def apply_location(
+    data: CheryData,
+    payload: dict[str, Any] | None,
+    *,
+    ignore_older_than: str | None = None,
+    prefer_status: bool = False,
+) -> CheryData:
+    """Merge GPS fields from a 1301 push or queryVehicleLocation payload.
+
+    ``ignore_older_than`` is the clock of a fix already on ``data`` (the status
+    frame's ``resultTime``, or ``gps_time``). queryVehicleLocation often repeats
+    the last parked position with an older ``gpsTime``/``resultTime``. Applying
+    that fix replaces live status coordinates while leaving ``vehicleSpeed``
+    untouched, so the tracker keeps moving its speed and freezes the pin.
+    """
     lat, lon = extract_coordinates(payload)
     if lat is None or lon is None or not isinstance(payload, dict):
         return data
+    fix_time = _format_timestamp(_first(payload, "gpsTime", "positionTime", "resultTime"))
+    # An untimed or tied repeat cannot displace a changing status fix.
+    ref = _parse_timestamp(ignore_older_than)
+    candidate = _parse_timestamp(fix_time)
+    order = "unknown"
+    if ref is not None and candidate is not None:
+        order = "older" if candidate < ref else "newer" if candidate > ref else "equal"
+    keep = (prefer_status and order != "newer") or (
+        order == "older" and data.latitude is not None and data.longitude is not None
+    )
+    _LOGGER.debug(
+        "GPS comparison: incoming=%s selected=%s",
+        order, "existing" if keep else "incoming",
+    )
+    if keep:
+        return data
     updates: dict[str, Any] = {"latitude": lat, "longitude": lon}
     gps_time = _format_timestamp(_first(payload, "gpsTime", "positionTime"))
-    if gps_time:
+    if (lat, lon) != (data.latitude, data.longitude):
         updates["gps_time"] = gps_time
+    elif gps_time:
+        # Equivalent UTC and local offsets are the same fix.
+        updates["gps_time"] = _newer_timestamp(data.gps_time, gps_time)
     # Location resultTime is the age of the GPS fix. It is often hours older
     # than the vehicle-status frame and must not drive "last data update".
     direction = _as_float(_first(payload, "direction", "heading"))
@@ -490,7 +545,7 @@ def _format_timestamp(value: Any) -> str | None:
     if value in (None, ""):
         return None
     if isinstance(value, str) and "T" in value:
-        return value
+        return value if _parse_timestamp(value) is not None else None
     try:
         stamp = float(value)
     except (TypeError, ValueError):
@@ -604,8 +659,27 @@ def _newer_timestamp(current: str | None, candidate: str | None) -> str | None:
     return current
 
 
+def is_older_fix(candidate: str | None, reference: str | None) -> bool:
+    """Return True when ``candidate`` is strictly earlier than ``reference``."""
+    candidate_dt = _parse_timestamp(candidate)
+    reference_dt = _parse_timestamp(reference)
+    if candidate_dt is None or reference_dt is None:
+        return False
+    return candidate_dt < reference_dt
+
+
 def merge_chery_data(base: CheryData, update: CheryData) -> CheryData:
     """Merge realtime values into a base vehicle record."""
+    # Poll, drive-watch and MQTT updates must never blend two different fixes.
+    if (
+        is_older_fix(update.gps_time, base.gps_time)
+        or update.latitude is None or not -90 <= update.latitude <= 90
+        or update.longitude is None or not -180 <= update.longitude <= 180
+    ):
+        update = replace(update, latitude=None, longitude=None, gps_time=None)
+    elif (update.latitude, update.longitude) != (base.latitude, base.longitude):
+        # An untimed new fix must not inherit the timestamp of the previous pin.
+        base = replace(base, gps_time=None)
     merged = base
     for field_name in CheryData.__dataclass_fields__:
         value = getattr(update, field_name)

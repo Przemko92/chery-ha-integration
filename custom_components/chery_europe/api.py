@@ -407,7 +407,7 @@ class CheryEuropeApi:
             return payload
         if any(
             response.get(key) not in (None, "")
-            for key in ("lat", "latitude", "lon", "longitude")
+            for key in ("lat", "latitude", "lon", "longitude", "wgsLat", "wgsLon")
         ):
             return response
         return None

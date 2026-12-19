@@ -143,17 +143,17 @@ def parse_vehicle_mqtt_message(obj: Any) -> tuple[str, dict[str, Any]]:
     data = content.get("data")
     payload = dict(data) if isinstance(data, dict) else {}
     service = str(content.get("serviceType") or obj.get("serviceType") or "")
-    for key in (
-        "lat",
-        "lon",
-        "latitude",
-        "longitude",
-        "lng",
-        "gpsTime",
-        "direction",
-        "altitude",
-        "gpsSpeed",
-    ):
-        if payload.get(key) in (None, "") and content.get(key) not in (None, ""):
-            payload[key] = content[key]
+    # A nested reading and the envelope may describe different fixes.
+    keys = ("lat", "lon", "latitude", "longitude", "lng", "wgsLat", "wgsLon",
+            "gcjLat", "gcjLon")
+    nested = any(payload.get(key) not in (None, "") for key in keys)
+    outer = any(content.get(key) not in (None, "") for key in keys)
+    if not nested and outer:
+        payload.update({key: content[key] for key in keys if key in content})
+    if not (nested and outer):
+        for key in ("gpsTime", "positionTime", "direction", "altitude", "gpsSpeed"):
+            if payload.get(key) in (None, "") and content.get(key) not in (None, ""):
+                payload[key] = content[key]
+        if service == "1301" and "resultTime" in content:
+            payload.setdefault("resultTime", content["resultTime"])
     return service, payload
