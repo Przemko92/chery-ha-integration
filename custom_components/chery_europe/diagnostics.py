@@ -7,7 +7,7 @@ from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN, VERSION
+from .const import API_QUERY_LOCATION_PATH, API_REALTIME_PATH, DOMAIN, VERSION
 
 TO_REDACT = {
     "access_token",
@@ -29,6 +29,8 @@ TO_REDACT = {
     "vehicle_nickname",
     "vehiclenickname",
     "messages",
+    # A raw frame as text: seq carries the VIN and a 1301 push the coordinates.
+    "mqtt_last_payload",
     "text",
     "content",
 }
@@ -56,8 +58,26 @@ async def async_get_config_entry_diagnostics(
             "last_update_success": getattr(coordinator, "last_update_success", None),
             "last_update": str(getattr(coordinator, "last_update_success_time", None)),
             "data": getattr(coordinator, "data", None),
+            "position": _position_reports(coordinator),
         }
     )
+
+
+def _position_reports(runtime: Any) -> list[dict[str, Any]]:
+    """Describe where each vehicle's position comes from, without coordinates."""
+    reports = []
+    for item in getattr(runtime, "coordinators", None) or []:
+        vin = getattr(item.data, "vin", None)
+        replies = getattr(item.api, "query_replies", {})
+        reports.append(
+            {
+                "position_source": getattr(item.data, "position_source", None),
+                "status_reply": replies.get((vin, API_REALTIME_PATH)),
+                "location_reply": replies.get((vin, API_QUERY_LOCATION_PATH)),
+                "locate_push": item.last_locate_reply,
+            }
+        )
+    return reports
 
 
 def _redact(value: Any) -> Any:

@@ -17,6 +17,9 @@ from .entity import CheryEuropeEntity, iter_entry_coordinators, stable_unique_id
 
 PARALLEL_UPDATES = 0
 
+# Nothing received since startup: the pin is the one Home Assistant had stored.
+POSITION_RESTORED = "restored"
+
 POSITION_DESCRIPTION = TrackerEntityDescription(
     key="position",
     name="Position",
@@ -74,6 +77,11 @@ class CheryEuropeDeviceTracker(CheryEuropeEntity, TrackerEntity, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, float | str] | None:
         attrs: dict[str, float | str] = {}
+        if self.chery_data.latitude is None or self.chery_data.longitude is None:
+            if self._restored_lat is not None and self._restored_lon is not None:
+                attrs["position_source"] = POSITION_RESTORED
+        elif self.chery_data.position_source:
+            attrs["position_source"] = self.chery_data.position_source
         if self.chery_data.gps_time:
             attrs["gps_time"] = self.chery_data.gps_time
         if self.chery_data.gps_direction is not None:

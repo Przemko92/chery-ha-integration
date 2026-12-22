@@ -59,6 +59,10 @@ SEAT_EXCLUSIVE_ATTR = {
 }
 
 
+POSITION_LIVE = "live"
+POSITION_LAST_KNOWN = "last_known"
+
+
 @dataclass(frozen=True)
 class CheryData:
     """Normalized vehicle data from Chery Europe."""
@@ -99,6 +103,9 @@ class CheryData:
     latitude: float | None = None
     longitude: float | None = None
     gps_time: str | None = None
+    # POSITION_LIVE when the last refresh delivered coordinates,
+    # POSITION_LAST_KNOWN when it did not and the previous fix is still shown.
+    position_source: str | None = None
     gps_direction: float | None = None
     gps_speed: float | None = None
     last_updated: str | None = None
@@ -371,6 +378,9 @@ class CheryData:
             latitude=_as_float(_first(payload, "lat", "latitude", "wgsLat", "gcjLat")),
             longitude=_as_float(_first(payload, "lon", "longitude", "lng", "wgsLon", "gcjLon")),
             gps_time=_format_timestamp(_first(payload, "gpsTime", "positionTime")),
+            position_source=(
+                POSITION_LIVE if None not in extract_coordinates(payload) else None
+            ),
             gps_direction=_as_float(_first(payload, "direction", "heading")),
             gps_speed=_as_float(_first(payload, "vehicleSpeed", "gpsSpeed", "speed")),
             last_updated=_format_timestamp(
@@ -450,6 +460,28 @@ def extract_coordinates(payload: dict[str, Any] | None) -> tuple[float | None, f
     return lat, lon
 
 
+def reply_field_names(payload: Any, *, vin: str | None = None) -> list[str]:
+    """Return the dotted field names of a reply, never the values.
+
+    Safe to log or share: it shows whether the cloud sent coordinates and under
+    which keys, without saying where the car is.
+    """
+    names: set[str] = set()
+
+    def _walk(value: Any, prefix: str, depth: int) -> None:
+        if isinstance(value, dict) and value and depth < 4:
+            for key, item in value.items():
+                name = "<vin>" if vin and str(key) == vin else str(key)
+                _walk(item, f"{prefix}.{name}" if prefix else name, depth + 1)
+        elif isinstance(value, list) and value and depth < 4:
+            _walk(value[0], f"{prefix}[]", depth + 1)
+        elif prefix:
+            names.add(prefix)
+
+    _walk(payload, "", 0)
+    return sorted(names)
+
+
 def is_command_ack(payload: dict[str, Any] | None) -> bool:
     """True when MQTT data is a command confirmation without telemetry or GPS."""
     if not isinstance(payload, dict):
@@ -490,7 +522,11 @@ def apply_location(
         and _is_older_timestamp(fix_time, ignore_older_than)
     ):
         return data
-    updates: dict[str, Any] = {"latitude": lat, "longitude": lon}
+    updates: dict[str, Any] = {
+        "latitude": lat,
+        "longitude": lon,
+        "position_source": POSITION_LIVE,
+    }
     gps_time = _format_timestamp(_first(payload, "gpsTime", "positionTime"))
     if gps_time:
         updates["gps_time"] = gps_time
@@ -531,6 +567,7 @@ _FRESHNESS_IGNORE = frozenset(
         "latitude",
         "longitude",
         "gps_time",
+        "position_source",
         "gps_direction",
         "gps_speed",
         "command_status",
