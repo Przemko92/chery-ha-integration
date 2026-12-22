@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+For [#59](https://github.com/Przemko92/chery-ha-integration/issues/59).
+
+### English
+
+- A refresh without coordinates keeps the last received position. Until now the tracker jumped back to the position stored before the last Home Assistant restart.
+- `device_tracker` has a new `position_source` attribute: `live`, `last_known` or `restored` (nothing received since the restart).
+- **Refresh position** no longer reports success when Chery sent no coordinates. When the retries end without a fix, the result shows the code from the Chery cloud.
+- The diagnostics file has a `position` section with the reply codes and field names, never the values. The last MQTT frame is now redacted there, because it could contain the VIN and the position.
+
+### Polski
+
+- Odświeżenie bez współrzędnych zachowuje ostatnią odebraną pozycję. Do tej pory tracker cofał się do pozycji zapisanej przed ostatnim restartem Home Assistant.
+- `device_tracker` ma nowy atrybut `position_source`: `live`, `last_known` albo `restored` (od restartu nic nie przyszło).
+- **Odśwież pozycję** nie zgłasza już sukcesu, gdy Chery nie przysłało współrzędnych. Gdy ponowienia skończą się bez pozycji, wynik pokazuje kod z chmury Chery.
+- Plik diagnostyki ma sekcję `position` z kodami odpowiedzi i nazwami pól, bez wartości. Ostatnia ramka MQTT jest w nim teraz ukryta, bo mogła zawierać VIN i pozycję.
+
 ## 0.7.2b1
 
 Beta for [#59](https://github.com/Przemko92/chery-ha-integration/issues/59).
