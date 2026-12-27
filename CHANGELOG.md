@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.2b2
 
-For [#59](https://github.com/Przemko92/chery-ha-integration/issues/59).
+Beta for [#59](https://github.com/Przemko92/chery-ha-integration/issues/59).
 
 ### English
 
