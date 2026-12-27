@@ -43,6 +43,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements_test.txt
+          # Home Assistant pins its transitive dependencies only in its own
+          # constraints file. Without it pip takes releases HA does not support.
+          CONSTRAINTS="$(python -c "import os, homeassistant; print(os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt'))")"
+          pip install -r requirements_test.txt -c "$CONSTRAINTS"
 
       - name: Run test suite
         run: pytest tests/ -q
