@@ -38,6 +38,8 @@ from .const import (
     STATUS_MAX_LEN,
 )
 from .data import (
+    POSITION_LAST_KNOWN,
+    POSITION_LIVE,
     CheryData,
     apply_charge_appointment,
     apply_data_freshness,
@@ -46,6 +48,7 @@ from .data import (
     apply_travel_appointment,
     is_command_ack,
     merge_chery_data,
+    reply_field_names,
     vehicle_display_name,
 )
 from .exceptions import (
@@ -184,6 +187,9 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         self._watch_unsub = None
         self._keepalive_unsub = None
         self._location_refresh_task = None
+        self._position_pushes = 0
+        # Outcome and field names of the last 1301 frame, for diagnostics.
+        self.last_locate_reply: dict[str, Any] | None = None
         self._wake_task: asyncio.Task | None = None
         self.update_poll_options(entry.options)
         super().__init__(
@@ -319,6 +325,7 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
 
     def _publish_data(self, data: CheryData) -> CheryData:
         """Preserve last-known fields and keep the data-age clock monotonic."""
+        data = self._preserve_position(data)
         data = self._preserve_control_state(data)
         data = apply_data_freshness(getattr(self, "data", None), data)
         return self._preserve_status(data)
@@ -349,6 +356,34 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         if preserved:
             return replace(data, **preserved)
         return data
+
+    def _preserve_position(self, data: CheryData) -> CheryData:
+        """Keep the last fix when a refresh brings no coordinates.
+
+        Every poll builds a new record. Without this the tracker fell back to
+        the position restored at startup, so one poll without GPS moved the car
+        back to where it was before Home Assistant was restarted.
+        """
+        if data.latitude is not None and data.longitude is not None:
+            if data.position_source is None:
+                return replace(data, position_source=POSITION_LIVE)
+            return data
+        current = getattr(self, "data", None)
+        if (
+            current is None
+            or not data.vin
+            or current.vin != data.vin
+            or current.latitude is None
+            or current.longitude is None
+        ):
+            return data
+        return replace(
+            data,
+            latitude=current.latitude,
+            longitude=current.longitude,
+            gps_time=current.gps_time,
+            position_source=POSITION_LAST_KNOWN,
+        )
 
     def _preserve_control_state(self, data: CheryData) -> CheryData:
         """Keep last known control states when a refresh lacks realtime fields."""
@@ -753,16 +788,29 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
 
     async def _async_refresh_location(self) -> None:
         """Retry location reads after vehicleLocation has woken the car."""
+        pushes = self._position_pushes
         for delay in (2, 5, 10, 20):
             await asyncio.sleep(delay)
             if self.data is None or not self.data.vin:
                 return
-            updated = await self._merge_location(self.data)
-            if updated.latitude is not None and updated.longitude is not None:
-                if updated is not self.data:
-                    self.async_set_updated_data(self._publish_data(updated))
+            before = self.data
+            updated = await self._merge_location(before)
+            if self._position_pushes != pushes:
                 self._update_status(probe_status="Position updated ✅")
                 return
+            if updated is not before:
+                self.async_set_updated_data(self._publish_data(updated))
+                self._update_status(probe_status="Position updated ✅")
+                return
+        self._update_status(probe_status=self._no_position_text())
+
+    def _no_position_text(self) -> str:
+        """Say that the cloud sent no coordinates, with its code when known."""
+        reader = getattr(self.api, "location_reply", None)
+        reply = reader(self.data.vin) if reader and self.data else None
+        code = (reply or {}).get("result_code")
+        detail = f" (code {code})" if code not in (None, "") else ""
+        return f"No position from Chery{detail} — showing the last known one ⚠️"
 
     async def _refresh_after_command_safe(self) -> None:
         for delay in POST_COMMAND_REFRESH_DELAYS:
@@ -816,8 +864,11 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
             raise HomeAssistantError("Vehicle is unavailable")
         self._update_status(probe_status="Reading vehicle position…")
         try:
-            updated = await self._merge_location(self.data)
-            if updated.latitude is not None and updated.longitude is not None:
+            before = self.data
+            updated = await self._merge_location(before)
+            # The record keeps the last fix, so having coordinates proves
+            # nothing. Only a reply with coordinates yields a new record.
+            if updated is not before:
                 self.async_set_updated_data(self._publish_data(updated))
                 self._update_status(probe_status="Position updated ✅")
                 return
@@ -1006,8 +1057,14 @@ class CheryEuropeDataUpdateCoordinator(DataUpdateCoordinator[CheryData]):
         mine = self.vin_filter or self.data.vin
         if incoming and mine and incoming != mine:
             return
+        if service == "1301":
+            self.last_locate_reply = {
+                "result": payload.get("result"),
+                "fields": reply_field_names(payload, vin=mine),
+            }
         located = apply_location(self.data, payload)
         if located is not self.data:
+            self._position_pushes += 1
             self.async_set_updated_data(self._publish_data(located))
             if service == "1301" or is_command_ack(payload):
                 return

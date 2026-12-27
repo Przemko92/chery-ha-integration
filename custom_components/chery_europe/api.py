@@ -40,6 +40,7 @@ from .data import (
     parse_charge_appointment,
     parse_theft_alarm,
     parse_travel_appointment,
+    reply_field_names,
 )
 from .exceptions import (
     CheryEuropeAuthError,
@@ -104,6 +105,8 @@ class CheryEuropeApi:
         # Set by the coordinator to see every vehicle command outcome; keeps the
         # diagnostics entities honest even when a caller swallows the failure.
         self.command_result_callbacks: list[Any] = []
+        # (vin, path) -> code and field names of the last read, for diagnostics.
+        self.query_replies: dict[tuple[str, str], dict[str, Any]] = {}
 
     async def _request(self, method: str, endpoint: str, **kwargs: Any) -> Any:
         """Perform an authenticated request with retry and token refresh."""
@@ -168,9 +171,16 @@ class CheryEuropeApi:
     async def get_vehicle_location(self, vin: str) -> dict[str, Any] | None:
         """Return GPS coordinates from queryVehicleLocation when the car is awake."""
         payload = await self._tsp_query_payload(API_QUERY_LOCATION_PATH, vin)
+        # The gateway answers HTTP 200 even when it has no position; only the
+        # code and the field names tell the cases apart.
+        _LOGGER.debug("Vehicle location reply: %s", self.location_reply(vin))
         if payload:
             return payload
         return None
+
+    def location_reply(self, vin: str) -> dict[str, Any] | None:
+        """Return the code and field names of the last location read."""
+        return self.query_replies.get((vin, API_QUERY_LOCATION_PATH))
 
     async def query_charge_appointment(
         self, vin: str
@@ -390,11 +400,16 @@ class CheryEuropeApi:
             _LOGGER.debug("Chery Europe TSP userToken missing; skipping %s", path)
             return None
 
+        self.query_replies.pop((vin, path), None)
         response = await self._tsp_signed_post(path, {"vin": vin})
         if not isinstance(response, dict):
             return None
 
         code = response.get("code")
+        self.query_replies[(vin, path)] = {
+            "result_code": code,
+            "fields": reply_field_names(response, vin=vin),
+        }
         if code == TSP_CODE_ASLEEP:
             _LOGGER.debug("Vehicle %s asleep (%s code %s)", vin, path, code)
             return None
