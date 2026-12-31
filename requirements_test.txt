@@ -12,3 +12,6 @@ numpy>=2.2.0
 # Pillow ships with Home Assistant and must not be listed in manifest.json.
 # captcha.py imports PIL, so tests install it explicitly.
 Pillow>=11.0.0
+# habluetooth 10 removed recover_adapter, which the HA test plugin still patches.
+# Keep the Bluetooth stack below that break until the test package is updated.
+habluetooth<10
