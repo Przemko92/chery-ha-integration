@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.2b1
+
+Beta for [#59](https://github.com/Przemko92/chery-ha-integration/issues/59).
+
+### English
+
+On a scheduled poll, an older `queryVehicleLocation` fix no longer replaces the GPS position already taken from the newer status frame. Speed still comes from `vehicleSpeed`. A newer location fix still wins. Refresh position still accepts the location payload.
+
+### Polski
+
+Przy zwykłym odświeżeniu starszy fix `queryVehicleLocation` nie zastępuje już pozycji GPS z nowszej ramki statusu. Prędkość dalej pochodzi z `vehicleSpeed`. Nowszy fix lokalizacji nadal wygrywa. Odświeżenie pozycji dalej przyjmuje odpowiedź lokalizacji.
+
 ## 0.7.1
 
 Stable release. The notes below are the changes since **0.6.1**. The VIN device serial number from 0.6.1 is unchanged.

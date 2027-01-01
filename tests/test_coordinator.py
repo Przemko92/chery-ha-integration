@@ -122,6 +122,50 @@ async def test_last_data_update_does_not_flip_to_older_gps_time():
 
 
 @pytest.mark.asyncio
+async def test_poll_keeps_status_position_when_location_fix_is_older():
+    """Driving: status lat/speed are live, queryVehicleLocation is still home.
+
+    The location fix is the age of the last parked position. Painting it over
+    the status frame leaves speed moving and the device tracker stuck.
+    """
+    driving = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
+    parked = datetime(2026, 12, 9, 8, 0, tzinfo=timezone.utc)
+    status = {
+        **DEMO_STATUS,
+        "lat": "51.50",
+        "lon": "-0.12",
+        "vehicleSpeed": "113",
+        "odometer": "4100",
+        "resultTime": str(int(driving.timestamp() * 1000)),
+    }
+    location = {
+        "lat": "51.40",
+        "lon": "-0.10",
+        "gpsTime": str(int(parked.timestamp() * 1000)),
+        "resultTime": str(int(parked.timestamp() * 1000)),
+    }
+    api = SimpleNamespace(
+        get_vehicle_list=AsyncMock(return_value=[DEMO_VEHICLE]),
+        get_vehicle_status=AsyncMock(return_value=status),
+        get_vehicle_location=AsyncMock(return_value=location),
+        get_vehicle_authority=AsyncMock(return_value={}),
+    )
+    coordinator = _coordinator(api)
+    device_registry = Mock(async_get_device=Mock(return_value=None))
+
+    with patch(
+        "custom_components.chery_europe.coordinator.dr.async_get",
+        return_value=device_registry,
+    ):
+        data = await coordinator._async_update_data()
+
+    assert data.latitude == pytest.approx(51.50)
+    assert data.longitude == pytest.approx(-0.12)
+    assert data.gps_speed == 113.0
+    assert data.odometer_km == 4100.0
+
+
+@pytest.mark.asyncio
 async def test_coordinator_follows_the_selected_vehicle():
     other = {**DEMO_VEHICLE, "vin": "OTHERVIN1234567", "nickname": "Other"}
     api = SimpleNamespace(
